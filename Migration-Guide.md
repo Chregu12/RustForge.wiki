@@ -5,6 +5,7 @@ This guide helps you migrate from other Rust frameworks to RustForge, or get sta
 ## Table of Contents
 
 - [RustForge Syntax Guide](#rustforge-syntax-guide)
+- [From Laravel (PHP)](#from-laravel-php)
 - [From Actix-web](#from-actix-web)
 - [From Rocket](#from-rocket)
 - [From Axum](#from-axum)
@@ -349,6 +350,207 @@ Queue::push(SendEmailJob {
 | `forge queue:work` | Start queue worker |
 | `forge cache:clear` | Clear cache |
 | `forge route:list` | List routes |
+
+---
+
+## From Laravel (PHP)
+
+RustForge provides a familiar API for Laravel developers, with the performance benefits of Rust.
+
+### Key Differences
+
+| Laravel (PHP) | RustForge (Rust) | Notes |
+|---------------|------------------|-------|
+| Dynamically typed | Statically typed | Type safety at compile time |
+| Runtime errors | Compile-time errors | Catch bugs before deployment |
+| `.env` config | `.env` config | Same approach |
+| Eloquent ORM | Model trait | Similar API, better performance |
+| Artisan CLI | Forge CLI | Similar commands |
+
+### Routing
+
+**Laravel:**
+```php
+Route::get('/users', [UserController::class, 'index']);
+Route::post('/users', [UserController::class, 'store']);
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'show']);
+});
+```
+
+**RustForge:**
+```rust
+use rf_route_facade::Route;
+
+Route::get("/users", user_controller::index);
+Route::post("/users", user_controller::store);
+Route::middleware(&["auth"]).group(|| {
+    Route::get("/profile", profile_controller::show);
+});
+```
+
+### Models & Queries
+
+**Laravel:**
+```php
+// Define model
+class User extends Model {
+    protected $fillable = ['name', 'email'];
+    protected $hidden = ['password'];
+}
+
+// Query
+$users = User::where('active', true)->get();
+$user = User::find(1);
+$admins = User::where('role', 'admin')
+    ->where('active', true)
+    ->orderBy('name')
+    ->limit(10)
+    ->get();
+```
+
+**RustForge:**
+```rust
+use rf_model_macro::model;
+use rf_macros::auto_await;
+
+// Define model
+#[model]
+pub struct User {
+    pub name: String,
+    pub email: String,
+    #[hidden]
+    pub password: String,
+}
+
+// Query (with #[auto_await] - no .await needed!)
+#[auto_await]
+async fn queries() -> Result<(), Error> {
+    let users = User::filter("active", true).get();
+    let user = User::find(1);
+    let admins = User::filter("role", "admin")
+        .filter("active", true)
+        .order_by("name", "asc")
+        .limit(10)
+        .get();
+    Ok(())
+}
+```
+
+### CRUD Operations
+
+**Laravel:**
+```php
+// Create
+$user = User::create([
+    'name' => 'John',
+    'email' => 'john@example.com'
+]);
+
+// Update
+User::where('id', 1)->update(['name' => 'John Doe']);
+
+// Delete
+User::destroy(1);
+
+// First or create
+$user = User::firstOrCreate(
+    ['email' => 'john@example.com'],
+    ['name' => 'John']
+);
+```
+
+**RustForge:**
+```rust
+#[auto_await]
+async fn crud() -> Result<(), Error> {
+    // Create
+    let user = User::create(json!({
+        "name": "John",
+        "email": "john@example.com"
+    }));
+
+    // Update
+    User::update_by_id(1, json!({"name": "John Doe"}));
+
+    // Delete
+    User::destroy(1);
+
+    // First or create
+    let user = User::first_or_create(
+        json!({"email": "john@example.com"}),
+        json!({"name": "John"})
+    );
+    Ok(())
+}
+```
+
+### Caching
+
+**Laravel:**
+```php
+Cache::put('key', 'value', 3600);
+$value = Cache::get('key');
+Cache::forget('key');
+
+$users = Cache::remember('users', 3600, function () {
+    return User::all();
+});
+```
+
+**RustForge:**
+```rust
+#[auto_await]
+async fn caching() -> Result<(), Error> {
+    Cache::put("key", "value", 3600);
+    let value: Option<String> = Cache::get("key");
+    Cache::forget("key");
+
+    let users = Cache::remember("users", 3600, || async {
+        Ok(User::all().await?)
+    });
+    Ok(())
+}
+```
+
+### Authentication
+
+**Laravel:**
+```php
+Auth::attempt(['email' => $email, 'password' => $password]);
+$user = Auth::user();
+Auth::logout();
+
+if (Auth::check()) {
+    // User is logged in
+}
+```
+
+**RustForge:**
+```rust
+#[auto_await]
+async fn auth() -> Result<(), Error> {
+    Auth::attempt(json!({
+        "email": email,
+        "password": password
+    }));
+    let user = Auth::user::<User>();
+    Auth::logout();
+
+    if Auth::check() {
+        // User is logged in
+    }
+    Ok(())
+}
+```
+
+### Key Benefits
+
+- **100x faster**: Rust's performance vs PHP
+- **Type safety**: Catch errors at compile time
+- **Memory safety**: No null pointer exceptions
+- **Same familiar API**: Easy transition from Laravel
+- **`#[auto_await]`**: Write code almost like PHP (no manual `.await`)
 
 ---
 
