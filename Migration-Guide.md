@@ -389,22 +389,34 @@ class User extends Model {
 
 $users = User::where('active', true)->get();
 $user = User::find(1);
+$admins = User::where('role', 'admin')
+    ->where('active', true)
+    ->orderBy('name')
+    ->limit(10)
+    ->get();
 ```
 
 **RustForge:**
 ```rust
 use rf_prelude::*;
 
-// Eine Zeile!
 Model!(User: name, email, hidden password);
 
-// Queries
 let users = User::filter("active", true).get().await;
 let user = User::find(1).await;
+let admins = User::filter("role", "admin")
+    .filter("active", true)
+    .order_by("name", "asc")
+    .limit(10)
+    .get().await;
 ```
 
-**Oder mit `#[auto_await]` (kein `.await` nötig):**
+**Mit `#[auto_await]` - kein `.await` nötig:**
 ```rust
+use rf_prelude::*;
+
+Model!(User: name, email, hidden password);
+
 #[auto_await]
 async fn queries() -> Result<()> {
     let users = User::filter("active", true).get();
