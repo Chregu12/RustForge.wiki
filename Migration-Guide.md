@@ -22,7 +22,7 @@ RustForge provides an elegant, expressive syntax for building web applications i
 RustForge bietet 3 Syntax-Optionen - von minimal bis Laravel-ähnlich:
 
 ```rust
-use rf_prelude::*;
+use rustforge::*;
 ```
 
 **Option 1: Ultra-Minimal (eine Zeile!)**
@@ -398,7 +398,7 @@ $admins = User::where('role', 'admin')
 
 **RustForge:**
 ```rust
-use rf_prelude::*;
+use rustforge::*;
 
 Model!(User: name, email, hidden password);
 
@@ -413,7 +413,7 @@ let admins = User::filter("role", "admin")
 
 **Mit `#[auto_await]` - kein `.await` nötig:**
 ```rust
-use rf_prelude::*;
+use rustforge::*;
 
 Model!(User: name, email, hidden password);
 
