@@ -1,10 +1,10 @@
 # Migration Guide
 
-This guide helps you migrate from Laravel, Actix-web, Rocket, or other frameworks to RustForge.
+This guide helps you migrate from other Rust frameworks to RustForge, or get started with RustForge's elegant syntax.
 
 ## Table of Contents
 
-- [From Laravel (PHP)](#from-laravel-php)
+- [RustForge Syntax Guide](#rustforge-syntax-guide)
 - [From Actix-web](#from-actix-web)
 - [From Rocket](#from-rocket)
 - [From Axum](#from-axum)
@@ -12,81 +12,161 @@ This guide helps you migrate from Laravel, Actix-web, Rocket, or other framework
 
 ---
 
-## From Laravel (PHP)
+## RustForge Syntax Guide
 
-RustForge is heavily inspired by Laravel, so the transition should feel familiar.
+RustForge provides an elegant, expressive syntax for building web applications in Rust.
 
-### Key Differences
+### Models
 
-| Laravel (PHP) | RustForge (Rust) | Notes |
-|---------------|------------------|-------|
-| Dynamically typed | Statically typed | Type safety at compile time |
-| Runtime errors | Compile-time errors | Catch bugs before deployment |
-| `.env` config | `.env` config | Same approach |
-| Eloquent ORM | SeaORM-based | Similar API, better performance |
-| Artisan CLI | Forge CLI | Similar commands |
+Define models with the `#[model]` macro:
+
+```rust
+use rf_model_macro::model;
+
+#[model]
+pub struct User {
+    pub name: String,
+    pub email: String,
+    #[hidden]
+    pub password: String,
+}
+
+// Relations
+#[relations]
+impl User {
+    fn posts() -> HasMany<Post> {
+        self.has_many()
+    }
+}
+```
+
+The `#[model]` macro automatically:
+- Adds `id`, `created_at`, `updated_at` fields
+- Adds all necessary derives
+- Converts `#[hidden]` to skip serialization
+- Implements Model trait for static methods
+
+### Querying Data
+
+Use the elegant query builder:
+
+```rust
+use rf_macros::auto_await;
+
+#[auto_await]
+async fn examples() -> Result<(), Error> {
+    // Find by ID
+    let user = User::find(1);
+
+    // Filter records
+    let admins = User::filter("role", "admin")
+        .filter("active", true)
+        .order_by("name", "asc")
+        .limit(10)
+        .get();
+
+    // Get all
+    let all_users = User::all();
+
+    // First matching
+    let user = User::filter("email", "john@example.com").first();
+
+    // Count
+    let total = User::count();
+
+    // Check existence
+    let exists = User::filter("email", "test@example.com").exists();
+
+    Ok(())
+}
+```
+
+### Creating & Updating
+
+```rust
+#[auto_await]
+async fn crud_examples() -> Result<(), Error> {
+    // Create
+    let user = User::create(json!({
+        "name": "John",
+        "email": "john@example.com"
+    }));
+
+    // Update by ID
+    User::update_by_id(1, json!({
+        "name": "John Doe"
+    }));
+
+    // Delete
+    User::destroy(1);
+
+    // First or create
+    let user = User::first_or_create(
+        json!({"email": "john@example.com"}),
+        json!({"name": "John", "email": "john@example.com"})
+    );
+
+    // Update or create
+    let user = User::update_or_create(
+        json!({"email": "john@example.com"}),
+        json!({"name": "John Updated"})
+    );
+
+    Ok(())
+}
+```
+
+### Auto-Await Macro
+
+Use `#[auto_await]` to write cleaner code without explicit `.await`:
+
+```rust
+use rf_macros::auto_await;
+
+// Without auto_await (verbose)
+async fn verbose() -> Result<(), Error> {
+    let users = User::filter("active", true).get().await?;
+    let cached = Cache::get("stats").await?;
+    Ok(())
+}
+
+// With auto_await (clean)
+#[auto_await]
+async fn clean() -> Result<(), Error> {
+    let users = User::filter("active", true).get();
+    let cached = Cache::get("stats");
+    Ok(())
+}
+```
 
 ### Routing
 
-**Laravel:**
-```php
-Route::get('/users', [UserController::class, 'index']);
-Route::post('/users', [UserController::class, 'store']);
-Route::middleware('auth')->group(function () {
-    Route::get('/profile', [ProfileController::class, 'show']);
-});
-```
-
-**RustForge (Laravel-style!):**
 ```rust
 use rf_route_facade::Route;
 
-// Almost identical syntax to Laravel!
 Route::get("/users", user_controller::index);
 Route::post("/users", user_controller::store);
+Route::put("/users/{id}", user_controller::update);
+Route::delete("/users/{id}", user_controller::destroy);
+
+// Grouped routes with middleware
 Route::middleware(&["auth"]).group(|| {
     Route::get("/profile", profile_controller::show);
+    Route::put("/profile", profile_controller::update);
+});
+
+// Prefixed routes
+Route::prefix("/api/v1").group(|| {
+    Route::get("/users", api::users::index);
 });
 ```
 
 ### Controllers
 
-**Laravel:**
-```php
-class UserController extends Controller
-{
-    public function index(Request $request)
-    {
-        $users = User::where('active', true)->get();
-        return response()->json($users);
-    }
-
-    public function store(Request $request)
-    {
-        $validated = $request->validate([
-            'name' => 'required|min:3',
-            'email' => 'required|email',
-        ]);
-
-        $user = User::create($validated);
-        return response()->json($user, 201);
-    }
-}
-```
-
-**RustForge:**
 ```rust
-use rf_db_facade::DB;
 use rf_http::{Response, Json};
 use rf_validation::Validate;
-
-pub async fn index() -> Result<Response, Error> {
-    let users = DB::table("users")
-        .r#where("active", true)
-        .get().await?;
-
-    Ok(Response::json(users))
-}
+use rf_macros::auto_await;
 
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateUserRequest {
@@ -97,164 +177,110 @@ pub struct CreateUserRequest {
     pub email: String,
 }
 
+#[auto_await]
+pub async fn index() -> Result<Response, Error> {
+    let users = User::filter("active", true).get();
+    Ok(Response::json(users))
+}
+
+#[auto_await]
 pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response, Error> {
     payload.validate()?;
 
-    let user = DB::table("users").create(json!({
+    let user = User::create(json!({
         "name": payload.name,
         "email": payload.email
-    })).await?;
+    }));
 
     Ok(Response::json(user).status(201))
 }
 ```
 
-### Unterschiede zu Laravel
-
-| Aspekt | Laravel | RustForge | Grund |
-|--------|---------|-----------|-------|
-| Query | `User::where()` | `DB::table("users").r#where()` | Rust hat keine Magic Methods |
-| Async | implizit | `.await?` | Rust ist explizit async |
-| Validation | Inline Rules | Derive Macro | Compile-time Prüfung |
-| Response | `response()->json()` | `Response::json()` | Ähnlich |
-
-### Models
-
-**Laravel:**
-```php
-class User extends Model
-{
-    protected $fillable = ['name', 'email', 'password'];
-
-    protected $hidden = ['password'];
-
-    public function posts()
-    {
-        return $this->hasMany(Post::class);
-    }
-}
-```
-
-**RustForge:**
-```rust
-#[derive(Clone, Debug, PartialEq, DeriveEntityModel, Serialize, Deserialize)]
-#[sea_orm(table_name = "users")]
-pub struct Model {
-    #[sea_orm(primary_key)]
-    pub id: i32,
-
-    pub name: String,
-    pub email: String,
-
-    #[serde(skip_serializing)]
-    pub password: String,
-}
-
-#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-pub enum Relation {
-    #[sea_orm(has_many = "super::post::Entity")]
-    Posts,
-}
-
-impl Related<super::post::Entity> for Entity {
-    fn to() -> RelationDef {
-        Relation::Posts.def()
-    }
-}
-```
-
-### Migrations
-
-**Laravel:**
-```php
-Schema::create('users', function (Blueprint $table) {
-    $table->id();
-    $table->string('email')->unique();
-    $table->string('name');
-    $table->string('password');
-    $table->timestamps();
-});
-```
-
-**RustForge:**
-```rust
-manager
-    .create_table(
-        Table::create()
-            .table(Users::Table)
-            .if_not_exists()
-            .col(
-                ColumnDef::new(Users::Id)
-                    .integer()
-                    .not_null()
-                    .auto_increment()
-                    .primary_key(),
-            )
-            .col(ColumnDef::new(Users::Email).string().not_null().unique_key())
-            .col(ColumnDef::new(Users::Name).string().not_null())
-            .col(ColumnDef::new(Users::Password).string().not_null())
-            .col(
-                ColumnDef::new(Users::CreatedAt)
-                    .timestamp()
-                    .not_null()
-                    .default(Expr::current_timestamp()),
-            )
-            .col(
-                ColumnDef::new(Users::UpdatedAt)
-                    .timestamp()
-                    .not_null()
-                    .default(Expr::current_timestamp()),
-            )
-            .to_owned(),
-    )
-    .await
-```
-
 ### Authentication
 
-**Laravel:**
-```php
-Auth::attempt($credentials);
-Auth::user();
-Auth::logout();
-```
-
-**RustForge (Laravel-style!):**
 ```rust
 use rf_auth_facade::Auth;
+use rf_macros::auto_await;
 
-// Identical to Laravel!
-Auth::attempt(json!({
-    "email": "user@example.com",
-    "password": "secret"
-})).await?;
+#[auto_await]
+async fn auth_examples() -> Result<(), Error> {
+    // Login attempt
+    Auth::attempt(json!({
+        "email": "user@example.com",
+        "password": "secret"
+    }));
 
-// Get current user
-let user = Auth::user::<User>().await;
+    // Get current user
+    let user = Auth::user::<User>();
 
-// Logout
-Auth::logout().await;
+    // Check authentication
+    if Auth::check() {
+        println!("User is logged in");
+    }
 
-// Additional Laravel-style methods
-Auth::check().await;      // Check if authenticated
-Auth::guest().await;      // Check if guest
-Auth::id().await;         // Get user ID
-Auth::login(user).await?; // Login a user
+    // Check if guest
+    if Auth::guest() {
+        println!("User is not logged in");
+    }
+
+    // Get user ID
+    let id = Auth::id();
+
+    // Login a user directly
+    Auth::login(user);
+
+    // Logout
+    Auth::logout();
+
+    Ok(())
+}
+```
+
+### Caching
+
+```rust
+use rf_cache_facade::Cache;
+use rf_macros::auto_await;
+
+#[auto_await]
+async fn cache_examples() -> Result<(), Error> {
+    // Store value (TTL in seconds)
+    Cache::put("key", "value", 3600);
+
+    // Get value
+    let value: Option<String> = Cache::get("key");
+
+    // Remember pattern
+    let users = Cache::remember("users", 3600, || async {
+        Ok(User::all().await?)
+    });
+
+    // Check existence
+    if Cache::has("key") {
+        println!("Key exists");
+    }
+
+    // Delete key
+    Cache::forget("key");
+
+    // Store forever
+    Cache::forever("permanent_key", "value");
+
+    // Add only if not exists
+    Cache::add("new_key", "value", 60);
+
+    // Clear all cache
+    Cache::flush();
+
+    Ok(())
+}
 ```
 
 ### Validation
 
-**Laravel:**
-```php
-$request->validate([
-    'email' => 'required|email|unique:users',
-    'name' => 'required|min:3|max:50',
-    'age' => 'required|integer|min:18',
-]);
-```
-
-**RustForge:**
 ```rust
+use rf_validation::Validate;
+
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateUserRequest {
     #[validate(email, unique(table = "users", column = "email"))]
@@ -265,40 +291,37 @@ pub struct CreateUserRequest {
 
     #[validate(range(min = 18))]
     pub age: u8,
+
+    #[validate(length(min = 8))]
+    pub password: String,
+}
+
+// Use in handler
+pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response, Error> {
+    payload.validate()?;  // Returns error if validation fails
+    // ... create user
 }
 ```
 
-### Queues & Jobs
+### Jobs & Queues
 
-**Laravel:**
-```php
-class SendEmailJob implements ShouldQueue
-{
-    public function handle()
-    {
-        Mail::to($this->user)->send(new WelcomeMail());
-    }
-}
-
-SendEmailJob::dispatch($user);
-```
-
-**RustForge:**
 ```rust
+use rf_queue::Queue;
+use rf_jobs::Job;
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SendEmailJob {
     pub user_id: i32,
+    pub template: String,
 }
 
 #[async_trait]
 impl Job for SendEmailJob {
     async fn handle(&self, ctx: &JobContext) -> Result<(), Error> {
-        let user = User::find_by_id(self.user_id)
-            .one(ctx.db())
-            .await?
-            .unwrap();
+        let user = User::find(self.user_id).await?;
 
         Mail::to(&user.email)
+            .template(&self.template)
             .send()
             .await?;
 
@@ -306,65 +329,26 @@ impl Job for SendEmailJob {
     }
 }
 
-Queue::push(SendEmailJob { user_id: 1 }).await?;
-```
-
-### Caching
-
-**Laravel:**
-```php
-Cache::put('key', 'value', 3600);
-$value = Cache::get('key');
-Cache::remember('users', 3600, function () {
-    return User::all();
-});
-```
-
-**RustForge (Laravel-style!):**
-```rust
-use rf_cache_facade::Cache;
-use std::time::Duration;
-
-// Similar to Laravel
-Cache::put("key", &"value", Duration::from_secs(3600)).await?;
-let value: Option<String> = Cache::get("key").await?;
-let users = Cache::remember("users", Duration::from_secs(3600), || async {
-    Ok(User::find().all(&db).await?)
+// Dispatch job
+Queue::push(SendEmailJob {
+    user_id: 1,
+    template: "welcome".to_string()
 }).await?;
-
-// Additional methods
-Cache::has("key").await?;           // Check existence
-Cache::forget("key").await?;        // Delete key
-Cache::forever("key", &"value").await?;  // Store forever
-Cache::flush().await?;              // Clear all
 ```
 
 ### CLI Commands
 
-| Laravel Artisan | RustForge Forge | Description |
-|----------------|-----------------|-------------|
-| `php artisan make:model User` | `forge make:model User` | Create model |
-| `php artisan make:controller UserController` | `forge make:controller UserController` | Create controller |
-| `php artisan make:migration create_users` | `forge make:migration create_users` | Create migration |
-| `php artisan migrate` | `forge migrate` | Run migrations |
-| `php artisan migrate:rollback` | `forge migrate:rollback` | Rollback migration |
-| `php artisan db:seed` | `forge db:seed` | Seed database |
-| `php artisan queue:work` | `forge queue:work` | Start queue worker |
-| `php artisan cache:clear` | `forge cache:clear` | Clear cache |
-| `php artisan route:list` | `forge route:list` | List routes |
-
-### Migration Checklist
-
-- [ ] Install RustForge and dependencies
-- [ ] Convert `.env` file (mostly compatible)
-- [ ] Convert routes to RustForge syntax
-- [ ] Convert models (add SeaORM derives)
-- [ ] Convert controllers (add async/await)
-- [ ] Convert migrations
-- [ ] Update validation rules
-- [ ] Convert jobs to Job trait
-- [ ] Test all endpoints
-- [ ] Update tests
+| Command | Description |
+|---------|-------------|
+| `forge make:model User` | Create model |
+| `forge make:controller UserController` | Create controller |
+| `forge make:migration create_users` | Create migration |
+| `forge migrate` | Run migrations |
+| `forge migrate:rollback` | Rollback migration |
+| `forge db:seed` | Seed database |
+| `forge queue:work` | Start queue worker |
+| `forge cache:clear` | Clear cache |
+| `forge route:list` | List routes |
 
 ---
 
@@ -449,7 +433,6 @@ pub struct AuthMiddleware;
 #[async_trait]
 impl Middleware for AuthMiddleware {
     async fn handle(&self, req: Request, next: Next) -> Result<Response> {
-        // Simple implementation
         let token = req.headers().get("Authorization");
         // Verify token
         next.run(req).await
@@ -457,12 +440,11 @@ impl Middleware for AuthMiddleware {
 }
 ```
 
-### Key Benefits of Migrating
+### Key Benefits
 
 - **Higher-level API**: Less boilerplate
 - **Better ORM**: Integrated ORM instead of manual SQL
 - **Built-in features**: Auth, caching, queues out of the box
-- **Laravel-like syntax**: More intuitive for web developers
 - **Same performance**: Still built on Tokio
 
 ---
@@ -513,27 +495,10 @@ async fn main() {
 }
 ```
 
-### State Management
-
-**Rocket:**
-```rust
-#[get("/")]
-fn index(db: &State<Database>) -> String {
-    // Use db
-}
-```
-
-**RustForge:**
-```rust
-async fn index(db: Database) -> Result<Response> {
-    // Use db (injected automatically)
-}
-```
-
 ### Key Benefits
 
 - **Async by default**: Better performance for I/O-heavy apps
-- **No macros needed**: Cleaner syntax
+- **No route macros needed**: Cleaner syntax
 - **Better ecosystem**: More middleware and plugins
 - **ORM included**: No need for Diesel or SeaORM separately
 
@@ -562,28 +527,6 @@ Route::get("/", index);
 Route::post("/users", create_user);
 Route::use_middleware(middleware::auth());
 // Database injected automatically
-```
-
-### Extractors
-
-**Axum:**
-```rust
-async fn create_user(
-    Extension(db): Extension<Database>,
-    Json(payload): Json<CreateUserRequest>,
-) -> Result<Json<User>, StatusCode> {
-    // ...
-}
-```
-
-**RustForge:**
-```rust
-async fn create_user(
-    Json(payload): Json<CreateUserRequest>,
-    db: Database,
-) -> Result<Response, Error> {
-    // ...
-}
 ```
 
 ### Key Benefits
@@ -618,8 +561,6 @@ use rf_auth::JwtAuth;
 
 #### Storage API
 
-The Storage API has been updated:
-
 ```rust
 // Old (0.x)
 let disk = storage_manager.disk(Some("s3"))?;
@@ -632,8 +573,6 @@ Storage::disk("s3")
 ```
 
 #### Queue API
-
-Queue now uses `rf-jobs` instead of `foundry-queue`:
 
 ```rust
 // Old (0.x)
@@ -651,12 +590,10 @@ use rf_queue::Queue;
    # In Cargo.toml
    rf-core = "1.0.0"  # was foundry-core
    rf-orm = "1.0.0"   # was foundry-orm
-   # etc.
    ```
 
 2. **Update Imports**:
    ```bash
-   # Use find and replace
    find . -name "*.rs" -exec sed -i 's/foundry_/rf_/g' {} +
    ```
 
