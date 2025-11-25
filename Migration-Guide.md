@@ -22,7 +22,7 @@ RustForge provides an elegant, expressive syntax for building web applications i
 Define models with the `#[model]` macro:
 
 ```rust
-use rf_model_macro::model;
+use rf_prelude::*;  // Single import - everything included!
 
 #[model]
 pub struct User {
@@ -52,10 +52,8 @@ The `#[model]` macro automatically:
 Use the elegant query builder:
 
 ```rust
-use rf_macros::auto_await;
-
 #[auto_await]
-async fn examples() -> Result<(), Error> {
+async fn examples() -> Result<()> {
     // Find by ID
     let user = User::find(1);
 
@@ -86,7 +84,7 @@ async fn examples() -> Result<(), Error> {
 
 ```rust
 #[auto_await]
-async fn crud_examples() -> Result<(), Error> {
+async fn crud_examples() -> Result<()> {
     // Create
     let user = User::create(json!({
         "name": "John",
@@ -122,10 +120,8 @@ async fn crud_examples() -> Result<(), Error> {
 Use `#[auto_await]` to write cleaner code without explicit `.await`:
 
 ```rust
-use rf_macros::auto_await;
-
 // Without auto_await (verbose)
-async fn verbose() -> Result<(), Error> {
+async fn verbose() -> Result<()> {
     let users = User::filter("active", true).get().await?;
     let cached = Cache::get("stats").await?;
     Ok(())
@@ -133,7 +129,7 @@ async fn verbose() -> Result<(), Error> {
 
 // With auto_await (clean)
 #[auto_await]
-async fn clean() -> Result<(), Error> {
+async fn clean() -> Result<()> {
     let users = User::filter("active", true).get();
     let cached = Cache::get("stats");
     Ok(())
@@ -143,8 +139,6 @@ async fn clean() -> Result<(), Error> {
 ### Routing
 
 ```rust
-use rf_route_facade::Route;
-
 Route::get("/users", user_controller::index);
 Route::post("/users", user_controller::store);
 Route::put("/users/{id}", user_controller::update);
@@ -165,10 +159,6 @@ Route::prefix("/api/v1").group(|| {
 ### Controllers
 
 ```rust
-use rf_http::{Response, Json};
-use rf_validation::Validate;
-use rf_macros::auto_await;
-
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateUserRequest {
     #[validate(length(min = 3))]
@@ -179,13 +169,13 @@ pub struct CreateUserRequest {
 }
 
 #[auto_await]
-pub async fn index() -> Result<Response, Error> {
+pub async fn index() -> Result<Response> {
     let users = User::filter("active", true).get();
     Ok(Response::json(users))
 }
 
 #[auto_await]
-pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response, Error> {
+pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response> {
     payload.validate()?;
 
     let user = User::create(json!({
@@ -200,11 +190,8 @@ pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response, E
 ### Authentication
 
 ```rust
-use rf_auth_facade::Auth;
-use rf_macros::auto_await;
-
 #[auto_await]
-async fn auth_examples() -> Result<(), Error> {
+async fn auth_examples() -> Result<()> {
     // Login attempt
     Auth::attempt(json!({
         "email": "user@example.com",
@@ -240,11 +227,8 @@ async fn auth_examples() -> Result<(), Error> {
 ### Caching
 
 ```rust
-use rf_cache_facade::Cache;
-use rf_macros::auto_await;
-
 #[auto_await]
-async fn cache_examples() -> Result<(), Error> {
+async fn cache_examples() -> Result<()> {
     // Store value (TTL in seconds)
     Cache::put("key", "value", 3600);
 
@@ -280,8 +264,6 @@ async fn cache_examples() -> Result<(), Error> {
 ### Validation
 
 ```rust
-use rf_validation::Validate;
-
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateUserRequest {
     #[validate(email, unique(table = "users", column = "email"))]
@@ -298,7 +280,7 @@ pub struct CreateUserRequest {
 }
 
 // Use in handler
-pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response, Error> {
+pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response> {
     payload.validate()?;  // Returns error if validation fails
     // ... create user
 }
@@ -307,8 +289,6 @@ pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response, E
 ### Jobs & Queues
 
 ```rust
-use rf_queue::Queue;
-use rf_jobs::Job;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SendEmailJob {
@@ -411,8 +391,7 @@ $admins = User::where('role', 'admin')
 
 **RustForge:**
 ```rust
-use rf_model_macro::model;
-use rf_macros::auto_await;
+use rf_prelude::*;  // Single import - everything included!
 
 // Define model
 #[model]
@@ -425,7 +404,7 @@ pub struct User {
 
 // Query (with #[auto_await] - no .await needed!)
 #[auto_await]
-async fn queries() -> Result<(), Error> {
+async fn queries() -> Result<()> {
     let users = User::filter("active", true).get();
     let user = User::find(1);
     let admins = User::filter("role", "admin")
@@ -463,7 +442,7 @@ $user = User::firstOrCreate(
 **RustForge:**
 ```rust
 #[auto_await]
-async fn crud() -> Result<(), Error> {
+async fn crud() -> Result<()> {
     // Create
     let user = User::create(json!({
         "name": "John",
@@ -501,7 +480,7 @@ $users = Cache::remember('users', 3600, function () {
 **RustForge:**
 ```rust
 #[auto_await]
-async fn caching() -> Result<(), Error> {
+async fn caching() -> Result<()> {
     Cache::put("key", "value", 3600);
     let value: Option<String> = Cache::get("key");
     Cache::forget("key");
@@ -529,7 +508,7 @@ if (Auth::check()) {
 **RustForge:**
 ```rust
 #[auto_await]
-async fn auth() -> Result<(), Error> {
+async fn auth() -> Result<()> {
     Auth::attempt(json!({
         "email": email,
         "password": password
