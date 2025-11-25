@@ -19,46 +19,42 @@ RustForge provides an elegant, expressive syntax for building web applications i
 
 ### Models
 
-Define models with Laravel-like syntax using the `laravel!` macro:
+RustForge bietet 3 Syntax-Optionen - von minimal bis Laravel-ähnlich:
 
 ```rust
-use rf_prelude::*;  // Single import - everything included!
+use rf_prelude::*;
+```
 
-// Laravel-like class syntax!
+**Option 1: Ultra-Minimal (eine Zeile!)**
+```rust
+Model!(User: name, email, hidden password);
+```
+
+**Option 2: Mit expliziten Typen**
+```rust
+Model!(User {
+    name: String,
+    email: String,
+    hidden password: String,
+    age: i32,
+});
+```
+
+**Option 3: Laravel-Syntax**
+```rust
 laravel! {
     class User extends Model {
         protected fillable = [name: String, email: String];
         protected hidden = [password: String];
     }
 }
-
-laravel! {
-    class Post extends Model {
-        protected table = "blog_posts";
-        protected fillable = [title: String, body: String, user_id: i64];
-        protected timestamps = true;
-    }
-}
 ```
 
-The `laravel!` macro automatically:
-- Creates a struct with the specified fields
-- Adds `id`, `created_at`, `updated_at` fields
-- Implements `Model` trait for static methods
-- Marks `hidden` fields with `#[serde(skip_serializing)]`
-- Generates `FILLABLE` and `HIDDEN` constants
-
-**Alternative syntax** with `#[model]` attribute:
-
-```rust
-#[model]
-pub struct User {
-    pub name: String,
-    pub email: String,
-    #[hidden]
-    pub password: String,
-}
-```
+Alle drei Optionen generieren automatisch:
+- `id`, `created_at`, `updated_at` Felder
+- `Model` Trait Implementation
+- `FILLABLE` und `HIDDEN` Konstanten
+- `Default` Implementation
 
 ### Querying Data
 
@@ -386,35 +382,29 @@ Route::middleware(&["auth"]).group(|| {
 
 **Laravel:**
 ```php
-// Define model
 class User extends Model {
     protected $fillable = ['name', 'email'];
     protected $hidden = ['password'];
 }
 
-// Query
 $users = User::where('active', true)->get();
 $user = User::find(1);
-$admins = User::where('role', 'admin')
-    ->where('active', true)
-    ->orderBy('name')
-    ->limit(10)
-    ->get();
 ```
 
 **RustForge:**
 ```rust
-use rf_prelude::*;  // Single import - everything included!
+use rf_prelude::*;
 
-// Define model - Laravel-like syntax!
-laravel! {
-    class User extends Model {
-        protected fillable = [name: String, email: String];
-        protected hidden = [password: String];
-    }
-}
+// Eine Zeile!
+Model!(User: name, email, hidden password);
 
-// Query (with #[auto_await] - no .await needed!)
+// Queries
+let users = User::filter("active", true).get().await;
+let user = User::find(1).await;
+```
+
+**Oder mit `#[auto_await]` (kein `.await` nötig):**
+```rust
 #[auto_await]
 async fn queries() -> Result<()> {
     let users = User::filter("active", true).get();
