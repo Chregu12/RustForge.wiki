@@ -402,11 +402,11 @@ use rustforge::*;
 
 Model!(User: name, email, hidden password);
 
-let users = User::filter("active", true).get().await;
+let users = User::r#where("active", true).get().await;
 let user = User::find(1).await;
-let admins = User::filter("role", "admin")
-    .filter("active", true)
-    .order_by("name", "asc")
+let admins = User::r#where("role", "admin")
+    .r#where("active", true)
+    .orderBy("name", "asc")
     .limit(10)
     .get().await;
 ```
@@ -419,11 +419,11 @@ Model!(User: name, email, hidden password);
 
 #[auto_await]
 async fn queries() -> Result<()> {
-    let users = User::filter("active", true).get();
+    let users = User::r#where("active", true).get();
     let user = User::find(1);
-    let admins = User::filter("role", "admin")
-        .filter("active", true)
-        .order_by("name", "asc")
+    let admins = User::r#where("role", "admin")
+        .r#where("active", true)
+        .orderBy("name", "asc")
         .limit(10)
         .get();
     Ok(())
@@ -464,13 +464,13 @@ async fn crud() -> Result<()> {
     }));
 
     // Update
-    User::update_by_id(1, json!({"name": "John Doe"}));
+    User::updateById(1, json!({"name": "John Doe"}));
 
     // Delete
     User::destroy(1);
 
     // First or create
-    let user = User::first_or_create(
+    let user = User::firstOrCreate(
         json!({"email": "john@example.com"}),
         json!({"name": "John"})
     );
