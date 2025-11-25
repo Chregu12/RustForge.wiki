@@ -402,13 +402,16 @@ use rustforge::*;
 
 Model!(User: name, email, hidden password);
 
-let users = User::r#where("active", true).get().await;
+// Mit query! macro - `where` wie in Laravel!
+let users = query!(User::where("active", true).get()).await;
 let user = User::find(1).await;
-let admins = User::r#where("role", "admin")
-    .r#where("active", true)
-    .orderBy("name", "asc")
-    .limit(10)
-    .get().await;
+let admins = query! {
+    User::where("role", "admin")
+        .where("active", true)
+        .orderBy("name", "asc")
+        .limit(10)
+        .get()
+}.await;
 ```
 
 **Mit `#[auto_await]` - kein `.await` nötig:**
@@ -419,13 +422,15 @@ Model!(User: name, email, hidden password);
 
 #[auto_await]
 async fn queries() -> Result<()> {
-    let users = User::r#where("active", true).get();
+    let users = query!(User::where("active", true).get());
     let user = User::find(1);
-    let admins = User::r#where("role", "admin")
-        .r#where("active", true)
-        .orderBy("name", "asc")
-        .limit(10)
-        .get();
+    let admins = query! {
+        User::where("role", "admin")
+            .where("active", true)
+            .orderBy("name", "asc")
+            .limit(10)
+            .get()
+    };
     Ok(())
 }
 ```
