@@ -16,7 +16,7 @@ RustForge brings the elegant developer experience of Laravel to the Rust ecosyst
 - **Performant**: Built on Rust's zero-cost abstractions
 - **Type-Safe**: Compile-time guarantees for reliability
 
-## 🆕 New: Laravel-Style Syntax
+## Laravel-Style Syntax
 
 RustForge now supports **Laravel-identical syntax** for a familiar developer experience:
 
