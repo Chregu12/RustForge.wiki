@@ -1,6 +1,6 @@
 # Welcome to RustForge
 
-![RustForge Logo](https://img.shields.io/badge/RustForge-v1.0.0-blue)
+![RustForge Logo](https://img.shields.io/badge/RustForge-v1.0.1-blue)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-green)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.75%2B-orange)](https://www.rust-lang.org/)
 
@@ -41,13 +41,13 @@ Route::post("/users", |req| async {
 });
 ```
 
-**👉 [Learn more about Laravel Syntax](Laravel-Syntax)**
+**[Learn more about Laravel Syntax](Laravel-Syntax)**
 
 ## Quick Links
 
 - **[Installation Guide](Installation)** - Get started with RustForge
 - **[Quick Start](Quick-Start)** - Build your first application
-- **[Laravel Syntax](Laravel-Syntax)** - 🆕 Use familiar Laravel syntax!
+- **[Laravel Syntax](Laravel-Syntax)** - Use familiar Laravel syntax!
 - **[Features](Features)** - Explore what RustForge offers
 - **[API Documentation](API-Documentation)** - Detailed API reference
 - **[Examples](Examples)** - Learn by example
@@ -62,11 +62,18 @@ Route::post("/users", |req| async {
 - Multiple database support (PostgreSQL, MySQL, SQLite)
 
 ### Authentication & Security
-- Built-in authentication system
+- **rf-sanctum**: API token authentication (Laravel Sanctum port)
+- **rf-passport**: Full OAuth2 server implementation (Laravel Passport port)
 - JWT and session-based auth
 - Password hashing and validation
 - CSRF protection
 - Rate limiting
+
+### Admin Panel
+- **rf-nova**: Laravel Nova-style admin panel
+- Resource management with CRUD operations
+- Metrics and dashboards
+- Custom actions and filters
 
 ### HTTP & Routing
 - Expressive routing system
@@ -74,6 +81,11 @@ Route::post("/users", |req| async {
 - Request validation
 - Response formatting (JSON, XML, HTML)
 - RESTful resource controllers
+
+### Monitoring & Debugging
+- **rf-horizon**: Queue monitoring dashboard
+- **rf-telescope**: Debug and profiling assistant
+- Real-time metrics and insights
 
 ### Caching & Performance
 - Multiple cache drivers (Redis, Memcached, File)
@@ -104,8 +116,14 @@ RustForge follows a modular architecture with clear separation of concerns:
 ```
 rf-core/          # Core framework functionality
 rf-orm/           # ORM and database layer
+rf-eloquent/      # Eloquent-style ORM
 rf-http/          # HTTP routing and middleware
 rf-auth/          # Authentication system
+rf-sanctum/       # API token authentication
+rf-passport/      # OAuth2 server
+rf-nova/          # Admin panel
+rf-horizon/       # Queue monitoring
+rf-telescope/     # Debug assistant
 rf-validation/    # Input validation
 rf-cache/         # Caching layer
 rf-queue/         # Job queue system
@@ -113,7 +131,7 @@ rf-jobs/          # Background jobs
 rf-mail/          # Email system
 rf-storage/       # File storage
 rf-broadcast/     # WebSocket broadcasting
-...               # 85+ total packages
+...               # 90+ total packages
 ```
 
 ## System Requirements
@@ -136,10 +154,20 @@ Ready to build something amazing? Start with our [Installation Guide](Installati
 
 ## Version Information
 
-- **Current Version**: 1.0.0
-- **Release Date**: November 23, 2025
+- **Current Version**: 1.0.1
+- **Last Updated**: November 30, 2025
 - **Status**: Production Ready
 - **Rust Edition**: 2021
+
+## Recent Updates (v1.0.1)
+
+- Added **rf-nova** - Laravel Nova-style admin panel
+- Added **rf-passport** - Full OAuth2 server implementation
+- Added **rf-sanctum** - API token authentication
+- Added **rf-passport-facade** and **rf-sanctum-facade**
+- Enhanced **rf-horizon** with worker management and websocket support
+- Cleaned up codebase - removed deprecated tests and examples
+- Improved build stability
 
 ## Credits
 
