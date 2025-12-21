@@ -21,7 +21,7 @@ RustForge brings the elegant developer experience of Laravel to the Rust ecosyst
 RustForge now supports **Laravel-identical syntax** for a familiar developer experience:
 
 ```rust
-use rf_route_facade::Route;
+use rf::Route;
 use rf_global_helpers::Hash;
 use rf_macros::rules;
 

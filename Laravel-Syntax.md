@@ -79,7 +79,7 @@ let validation_rules = rules! {
 ### 4. Route Facade
 
 ```rust
-use rf_route_facade::Route;
+use rf::Route;
 
 // Simple routes
 Route::get("/", handler);
@@ -340,10 +340,10 @@ Route::post("/users", function!(request: Request) {
 
 ```toml
 [dependencies]
-rf-macros = "1.0"
+
 rf-request = "1.0"
-rf-route-facade = "1.0"
-rf-global-helpers = "1.0"
+rf = "1.0"
+
 rf-validation = "1.0"
 ```
 
@@ -351,7 +351,7 @@ rf-validation = "1.0"
 
 ```rust
 use rf_macros::rules;
-use rf_route_facade::Route;
+use rf::Route;
 use rf_global_helpers::{Hash, csrf_token, redirect};
 use rf_request::Request;
 ```
@@ -421,7 +421,7 @@ All Laravel-style syntax features are **zero-cost abstractions**:
 #### "function! macro not found"
 Make sure you have the latest version:
 ```toml
-rf-macros = "1.0"
+
 ```
 
 #### "cannot find value `request` in this scope"

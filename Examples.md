@@ -122,10 +122,10 @@ pub struct UpdatePostRequest {
 
 ```rust
 use rf_http::{Response, Json, Path, Query};
-use rf_db_facade::DB;
-use rf_cache_facade::Cache;
-use rf_auth_facade::Auth;
-use rf_event_facade::Event;
+use rf::DB;
+use rf::Cache;
+use rf::Auth;
+use rf::Event;
 use std::time::Duration;
 use serde::Deserialize;
 use crate::requests::post_request::*;
@@ -254,7 +254,7 @@ mod controllers;
 mod requests;
 
 use rf_core::Application;
-use rf_route_facade::Route;
+use rf::Route;
 use rf_http::middleware;
 use rf_orm::Database;
 
@@ -293,8 +293,8 @@ Complete authentication system with registration, login, and password reset usin
 ```rust
 use rf_http::{Request, Response, Json};
 use rf_auth::Hash;
-use rf_auth_facade::Auth;
-use rf_mail_facade::Mail;
+use rf::Auth;
+use rf::Mail;
 use rf_validation::Validate;
 use serde::{Deserialize, Serialize};
 
@@ -785,7 +785,7 @@ email.queue().await?;
 Implement cache-aside pattern with Laravel-style Cache facade.
 
 ```rust
-use rf_cache_facade::Cache;
+use rf::Cache;
 use std::time::Duration;
 
 pub struct PostRepository;
