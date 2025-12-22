@@ -276,9 +276,8 @@ forge migrate
 Create `src/controllers/auth_controller.rs`:
 
 ```rust
-use rf::{Request, Response, Json, Hash, Auth, Validate};
+use rf::{Request, Response, Json, Hash, Auth, Validate, DB};
 use serde::{Deserialize, Serialize};
-use crate::models::user;
 
 #[derive(Debug, Deserialize, Validate)]
 pub struct RegisterRequest {
@@ -393,9 +392,8 @@ pub fn me() -> Result<Response, Error> {
 Create `src/controllers/post_controller.rs`:
 
 ```rust
-use rf::{Request, Response, Json, AuthGuard, Validate};
+use rf::{Request, Response, Json, AuthGuard, Validate, DB};
 use serde::{Deserialize, Serialize};
-use crate::models::post;
 
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreatePostRequest {

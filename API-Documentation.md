@@ -402,8 +402,7 @@ Caching layer with Laravel-style Cache facade.
 #### Basic Usage (Laravel-style)
 
 ```rust
-use rf::Cache;
-use std::time::Duration;
+use rf::{Cache, Duration};
 
 // Put value in cache
 Cache::put("key", &"value", Duration::from_secs(3600))?;
@@ -449,8 +448,7 @@ Cache::decrement("counter", 1)?;
 #### Cache Tags
 
 ```rust
-use rf::Cache;
-use std::time::Duration;
+use rf::{Cache, Duration};
 
 // Create tagged cache
 let tagged = Cache::tags(&["users", "posts"]);

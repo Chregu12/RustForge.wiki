@@ -121,10 +121,8 @@ pub struct UpdatePostRequest {
 ### Controller (src/controllers/post_controller.rs)
 
 ```rust
-use rf::{Response, Json, Path, Query, DB, Cache, Auth, Event};
-use std::time::Duration;
+use rf::{Response, Json, Path, Query, DB, Cache, Auth, Event, Duration};
 use serde::Deserialize;
-use crate::requests::post_request::*;
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
@@ -755,8 +753,7 @@ email.queue()?;
 Implement cache-aside pattern with Laravel-style Cache facade.
 
 ```rust
-use rf::Cache;
-use std::time::Duration;
+use rf::{Cache, Duration};
 
 pub struct PostRepository;
 

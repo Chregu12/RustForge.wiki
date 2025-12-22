@@ -322,8 +322,7 @@ High-performance caching layer with multiple drivers.
 ### Example
 
 ```rust
-use rf::Cache;
-use std::time::Duration;
+use rf::{Cache, Duration};
 
 // Simple caching with Laravel-style facade
 Cache::put("key", &"value", Duration::from_secs(3600))?;
