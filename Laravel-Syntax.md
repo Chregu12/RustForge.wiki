@@ -93,7 +93,7 @@ Route::post("/users", handler)
     .middleware("auth")
     .middleware("validate");
 
-// Route groups
+// Route groups (with closure)
 Route::group()
     .prefix("/api")
     .middleware("auth")
@@ -102,6 +102,22 @@ Route::group()
         group.get("/users", handler).name("users.index");
         group.post("/posts", handler).name("posts.store");
     });
+
+// Route groups (closure-free - easier on German keyboards!)
+Route::middleware(&["auth"])
+    .add(Route::post("/posts", handler))
+    .add(Route::put("/posts/:id", handler))
+    .add(Route::delete("/posts/:id", handler));
+
+// Shortcut: Route::protected() = middleware(&["auth"])
+Route::protected()
+    .add(Route::post("/admin/users", handler))
+    .add(Route::delete("/admin/users/:id", handler));
+
+// Shortcut: Route::api() = middleware(&["api"]) + prefix("/api")
+Route::api()
+    .add(Route::get("/users", handler))   // => /api/users
+    .add(Route::post("/users", handler)); // => /api/users
 
 // Resource routes
 Route::resource("posts", "PostController");

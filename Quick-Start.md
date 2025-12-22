@@ -526,14 +526,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Route::get("/posts/:id", controllers::post_controller::show);
 
     // Protected routes (require authentication)
-    Route::middleware(&["auth"]).group(|| {
-        Route::post("/auth/logout", controllers::auth_controller::logout);
-        Route::get("/auth/me", controllers::auth_controller::me);
-
-        Route::post("/posts", controllers::post_controller::store);
-        Route::put("/posts/:id", controllers::post_controller::update);
-        Route::delete("/posts/:id", controllers::post_controller::destroy);
-    });
+    // Using closure-free syntax (easier on German keyboards!)
+    Route::middleware(&["auth"])
+        .add(Route::post("/auth/logout", controllers::auth_controller::logout))
+        .add(Route::get("/auth/me", controllers::auth_controller::me))
+        .add(Route::post("/posts", controllers::post_controller::store))
+        .add(Route::put("/posts/:id", controllers::post_controller::update))
+        .add(Route::delete("/posts/:id", controllers::post_controller::destroy));
 
     // Start server
     println!("Server running at http://localhost:8000");
