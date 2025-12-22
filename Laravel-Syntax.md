@@ -11,7 +11,7 @@ RustForge brings Laravel's elegant syntax to Rust, making it easy for PHP develo
 ### 1. Password Hashing (`Hash` Facade)
 
 ```rust
-use rf_global_helpers::Hash;
+use rf::Hash;
 
 // Hash password
 let hash = Hash::make("password123");
@@ -34,7 +34,7 @@ if Hash::needs_rehash(&hash) {
 ### 2. CSRF Protection
 
 ```rust
-use rf_global_helpers::{csrf_token, csrf_field, csrf_meta};
+use rf::{csrf_token, csrf_field, csrf_meta};
 
 // Generate token
 let token = csrf_token();
@@ -56,7 +56,7 @@ if verify_csrf_token(session_id, &token) {
 ### 3. Validation Rules with Pipes
 
 ```rust
-use rf_macros::rules;
+use rf::rules;
 
 let validation_rules = rules! {
     name: required | min(3) | max(50),
@@ -114,7 +114,7 @@ Route::view("/about", "about");
 ### 5. Global Helper Functions
 
 ```rust
-use rf_global_helpers::{redirect, back, event, __};
+use rf::{redirect, back, event, __};
 
 // Redirect
 redirect("/dashboard");
@@ -206,7 +206,7 @@ Route::post('/users', function (Request $request) {
 
 **RustForge (Current):**
 ```rust
-Route::post("/users", |req| async {
+Route::post("/users", |req| {
     let hash = Hash::make(&req.password);
     let user = User::create(req.data);
     redirect("/users")
@@ -302,7 +302,7 @@ async fn create_user(
     Extension(db): Extension<Arc<DatabaseConnection>>,
     ValidatedJson(data): ValidatedJson<CreateUserRequest>,
 ) -> Result<Json<User>, AppError> {
-    let user = User::create(&db, data).await?;
+    let user = User::create(&db, data)?;
     Ok(Json(user))
 }
 
@@ -340,20 +340,15 @@ Route::post("/users", function!(request: Request) {
 
 ```toml
 [dependencies]
-
-rf-request = "1.0"
 rf = "1.0"
-
-rf-validation = "1.0"
 ```
 
 ### 2. Import in Your Code
 
 ```rust
-use rf_macros::rules;
-use rf::Route;
-use rf_global_helpers::{Hash, csrf_token, redirect};
-use rf_request::Request;
+use rf::prelude::*;
+// Or specific imports:
+// use rf::{Route, Hash, csrf_token, redirect, rules, Request};
 ```
 
 ### 3. Start Using!
@@ -364,7 +359,7 @@ fn main() {
     let hash = Hash::make("password");
 
     // Define routes
-    Route::get("/", |_| async { "Hello!" });
+    Route::get("/", |_| { "Hello!" });
 
     // Validate
     let rules = rules! {
@@ -427,7 +422,7 @@ Make sure you have the latest version:
 #### "cannot find value `request` in this scope"
 The `function!` macro is still in development. Use regular closures:
 ```rust
-Route::post("/users", |req| async { ... });
+Route::post("/users", |req| { ... });
 ```
 
 #### Hash verification fails

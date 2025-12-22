@@ -50,26 +50,26 @@ let users = DB::table("users")
     .r#where("active", true)
     .order_by("name", "asc")
     .limit(10)
-    .get().await?;
+    .get()?;
 
 // Find by ID
-let user = DB::table("users").find(1).await?;
+let user = DB::table("users").find(1)?;
 
 // Create (returns the record)
 let user = DB::table("users").create(json!({
     "name": "John",
     "email": "john@example.com"
-})).await?;
+}))?;
 
 // Update
 DB::table("users")
     .r#where("id", 1)
-    .update(json!({"active": true})).await?;
+    .update(json!({"active": true}))?;
 
 // Delete
 DB::table("users")
     .r#where("id", 1)
-    .delete().await?;
+    .delete()?;
 
 // Advanced queries
 let users = DB::table("users")
@@ -78,15 +78,15 @@ let users = DB::table("users")
     .where_in("role", vec!["admin", "mod"])
     .where_like("name", "John%")
     .order_by_desc("created_at")
-    .paginate(15, 1).await?;
+    .paginate(15, 1)?;
 
 // Raw queries
-let users = DB::select("SELECT * FROM users WHERE active = ?", &[true.into()]).await?;
+let users = DB::select("SELECT * FROM users WHERE active = ?", &[true.into()])?;
 
 // Transactions
-DB::begin_transaction().await?;
+DB::begin_transaction()?;
 // ... operations
-DB::commit().await?;
+DB::commit()?;
 ```
 
 ### Supported Databases
@@ -119,42 +119,41 @@ Complete authentication system with multiple strategies.
 ### Example
 
 ```rust
-use rf::Auth;
-use rf_auth::Hash;
+use rf::{Auth, Hash};
 
 // Register user
 let password_hash = Hash::make("password123")?;
-let user = User::create(email, name, password_hash).await?;
+let user = User::create(email, name, password_hash)?;
 
 // Login with Laravel-style Auth facade
-Auth::login(user).await?;
+Auth::login(user)?;
 
 // Or attempt login with credentials (like Laravel's Auth::attempt)
 let credentials = json!({
     "email": "user@example.com",
     "password": "secret"
 });
-if Auth::attempt(credentials).await? {
+if Auth::attempt(credentials)? {
     println!("Login successful!");
 }
 
 // Check authentication
-if Auth::check().await {
+if Auth::check() {
     println!("User is authenticated");
 }
 
 // Get current user
-if let Some(user) = Auth::user::<User>().await {
+if let Some(user) = Auth::user::<User>() {
     println!("Welcome, {}", user.name);
 }
 
 // Get user ID
-if let Some(id) = Auth::id().await {
+if let Some(id) = Auth::id() {
     println!("User ID: {}", id);
 }
 
 // Logout
-Auth::logout().await;
+Auth::logout();
 
 // Protect routes with middleware
 router.group(middleware::auth(), |router| {
@@ -197,8 +196,7 @@ Expressive routing system with middleware support.
 ### Example
 
 ```rust
-use rf::Route;
-use rf_http::{Request, Response, middleware};
+use rf::{Route, Request, Response, middleware};
 
 // Laravel-style Route facade
 Route::get("/", home);
@@ -261,7 +259,7 @@ Powerful validation framework with custom rules.
 ### Example
 
 ```rust
-use rf_validation::{Validate, ValidationRule};
+use rf::{Validate, ValidationRule};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize, Validate)]
@@ -283,7 +281,7 @@ pub struct CreateUserRequest {
 }
 
 // In handler
-pub async fn create_user(
+pub fn create_user(
     Json(payload): Json<CreateUserRequest>
 ) -> Result<Response, Error> {
     payload.validate()?; // Auto validates
@@ -328,49 +326,49 @@ use rf::Cache;
 use std::time::Duration;
 
 // Simple caching with Laravel-style facade
-Cache::put("key", &"value", Duration::from_secs(3600)).await?;
-let value: Option<String> = Cache::get("key").await?;
+Cache::put("key", &"value", Duration::from_secs(3600))?;
+let value: Option<String> = Cache::get("key")?;
 
 // Check if key exists
-if Cache::has("key").await? {
+if Cache::has("key")? {
     println!("Key exists");
 }
 
 // Cache with closure (like Laravel's Cache::remember)
-let users = Cache::remember("users:all", Duration::from_secs(3600), || async {
-    Ok(User::find().all(&db).await?)
-}).await?;
+let users = Cache::remember("users:all", Duration::from_secs(3600), || {
+    Ok(User::find().all(&db)?)
+})?;
 
 // Store forever
-Cache::forever("config", &"value").await?;
+Cache::forever("config", &"value")?;
 
 // Remember forever
-let settings = Cache::remember_forever("settings", || async {
-    Ok(load_settings().await?)
-}).await?;
+let settings = Cache::remember_forever("settings", || {
+    Ok(load_settings()?)
+})?;
 
 // Pull: get and delete
-let value: Option<String> = Cache::pull("temp_key").await?;
+let value: Option<String> = Cache::pull("temp_key")?;
 
 // Add only if doesn't exist
-let added = Cache::add("unique_key", &"value", Duration::from_secs(60)).await?;
+let added = Cache::add("unique_key", &"value", Duration::from_secs(60))?;
 
 // Increment/decrement
-Cache::increment("counter", 1).await?;
-Cache::decrement("counter", 1).await?;
+Cache::increment("counter", 1)?;
+Cache::decrement("counter", 1)?;
 
 // Cache tags
-let tagged = Cache::tags(&["users", "posts"]).await;
-tagged.set("key", &"value", Duration::from_secs(3600)).await?;
+let tagged = Cache::tags(&["users", "posts"]);
+tagged.set("key", &"value", Duration::from_secs(3600))?;
 
 // Flush tagged cache
-Cache::tags(&["users"]).await.flush().await?;
+Cache::tags(&["users"]).flush()?;
 
 // Remove single key
-Cache::forget("key").await?;
+Cache::forget("key")?;
 
 // Flush all cache
-Cache::flush().await?;
+Cache::flush()?;
 ```
 
 ### Supported Cache Drivers
@@ -403,7 +401,7 @@ Background job processing with multiple queue drivers.
 ### Example
 
 ```rust
-use rf_queue::{Queue, Job};
+use rf::{Queue, Job};
 use serde::{Serialize, Deserialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -413,15 +411,13 @@ pub struct SendEmailJob {
     pub body: String,
 }
 
-#[async_trait]
 impl Job for SendEmailJob {
-    async fn handle(&self) -> Result<(), Error> {
+    fn handle(&self) -> Result<(), Error> {
         // Send email
         Mail::to(&self.to)
             .subject(&self.subject)
             .body(&self.body)
-            .send()
-            .await?;
+            .send()?;
         Ok(())
     }
 }
@@ -431,17 +427,17 @@ Queue::push(SendEmailJob {
     to: "user@example.com".to_string(),
     subject: "Welcome!".to_string(),
     body: "Welcome to RustForge!".to_string(),
-}).await?;
+})?;
 
 // Delayed job
-Queue::later(60, SendEmailJob { /* ... */ }).await?;
+Queue::later(60, SendEmailJob { /* ... */ })?;
 
 // Job chain
 Queue::chain(vec![
     Box::new(ProcessOrder { /* ... */ }),
     Box::new(SendConfirmation { /* ... */ }),
     Box::new(UpdateInventory { /* ... */ }),
-]).await?;
+])?;
 ```
 
 ### Running Workers
@@ -486,29 +482,28 @@ pub struct UserRegistered {
 }
 
 // Register listeners (typically in bootstrap)
-Event::listen("user.registered", |event: UserRegistered| async move {
+Event::listen("user.registered", |event: UserRegistered| {
     // Send welcome email
     Mail::to(&event.email)
         .subject("Welcome!")
-        .send()
-        .await?;
+        .send()?;
     Ok(())
-}).await;
+});
 
-Event::listen("user.registered", |event: UserRegistered| async move {
+Event::listen("user.registered", |event: UserRegistered| {
     // Log the registration
-    Log::info(&format!("New user registered: {}", event.email)).await;
+    Log::info(&format!("New user registered: {}", event.email));
     Ok(())
-}).await;
+});
 
 // Dispatch event (like Laravel's Event::dispatch)
 Event::dispatch("user.registered", UserRegistered {
     user_id: 1,
     email: "user@example.com".to_string(),
-}).await?;
+})?;
 
 // Check if event has listeners
-if Event::has_listeners("user.registered").await {
+if Event::has_listeners("user.registered") {
     println!("Event has listeners");
 }
 
@@ -516,7 +511,7 @@ if Event::has_listeners("user.registered").await {
 Event::dispatch_many(vec![
     ("user.created", json!({"id": 1})),
     ("notification.send", json!({"type": "welcome"})),
-]).await?;
+])?;
 ```
 
 ---
@@ -543,8 +538,7 @@ use rf::Mail;
 Mail::to("user@example.com")
     .subject("Welcome!")
     .body("Welcome to RustForge!")
-    .send()
-    .await?;
+    .send()?;
 
 // With CC and BCC
 Mail::to("user@example.com")
@@ -552,8 +546,7 @@ Mail::to("user@example.com")
     .bcc("admin@example.com")
     .subject("Weekly Report")
     .body("...")
-    .send()
-    .await?;
+    .send()?;
 
 // With template
 Mail::to("user@example.com")
@@ -562,29 +555,25 @@ Mail::to("user@example.com")
         "order_number": "12345",
         "total": 99.99
     }))
-    .send()
-    .await?;
+    .send()?;
 
 // With attachment
 Mail::to("user@example.com")
     .subject("Invoice")
     .attach("/path/to/invoice.pdf")
-    .send()
-    .await?;
+    .send()?;
 
 // Queue email for async sending
 Mail::to("user@example.com")
     .subject("Newsletter")
     .body("...")
-    .queue()
-    .await?;
+    .queue()?;
 
 // Send to multiple recipients
 Mail::to(&["user1@example.com", "user2@example.com"])
     .subject("Announcement")
     .body("...")
-    .send()
-    .await?;
+    .send()?;
 ```
 
 ### Supported Mail Drivers
@@ -617,42 +606,41 @@ Unified file storage interface for local and cloud storage.
 use rf::Storage;
 
 // Store file with Laravel-style facade
-Storage::put("uploads/photo.jpg", file_contents).await?;
+Storage::put("uploads/photo.jpg", file_contents)?;
 
 // Get file
-let contents = Storage::get("uploads/photo.jpg").await?;
+let contents = Storage::get("uploads/photo.jpg")?;
 
 // Delete file
-Storage::delete("uploads/photo.jpg").await?;
+Storage::delete("uploads/photo.jpg")?;
 
 // Check if file exists
-if Storage::exists("uploads/photo.jpg").await? {
+if Storage::exists("uploads/photo.jpg")? {
     println!("File exists");
 }
 
 // Use specific disk
-Storage::disk("s3").put("uploads/photo.jpg", file_contents).await?;
-let contents = Storage::disk("s3").get("uploads/photo.jpg").await?;
+Storage::disk("s3").put("uploads/photo.jpg", file_contents)?;
+let contents = Storage::disk("s3").get("uploads/photo.jpg")?;
 
 // Generate temporary URL (1 hour)
 let url = Storage::disk("s3")
-    .temporary_url("uploads/photo.jpg", 3600)
-    .await?;
+    .temporary_url("uploads/photo.jpg", 3600)?;
 
 // List files in directory
-let files = Storage::files("uploads/").await?;
-let all_files = Storage::all_files("uploads/").await?; // recursive
+let files = Storage::files("uploads/")?;
+let all_files = Storage::all_files("uploads/")?; // recursive
 
 // List directories
-let dirs = Storage::directories("uploads/").await?;
+let dirs = Storage::directories("uploads/")?;
 
 // Copy and move
-Storage::copy("old/path.jpg", "new/path.jpg").await?;
-Storage::move_file("old/path.jpg", "new/path.jpg").await?;
+Storage::copy("old/path.jpg", "new/path.jpg")?;
+Storage::move_file("old/path.jpg", "new/path.jpg")?;
 
 // Get file info
-let size = Storage::size("uploads/photo.jpg").await?;
-let modified = Storage::last_modified("uploads/photo.jpg").await?;
+let size = Storage::size("uploads/photo.jpg")?;
+let modified = Storage::last_modified("uploads/photo.jpg")?;
 ```
 
 ### Supported Storage Drivers
@@ -680,27 +668,24 @@ Real-time event broadcasting via WebSockets.
 ### Example
 
 ```rust
-use rf_broadcast::{Broadcast, Channel};
+use rf::{Broadcast, Channel};
 
 // Broadcast to channel
 Broadcast::channel("chat.1")
     .send(json!({
         "message": "Hello, World!",
         "user": "John"
-    }))
-    .await?;
+    }))?;
 
 // Private channel
 Broadcast::private("user.1")
     .send(json!({
         "notification": "New message"
-    }))
-    .await?;
+    }))?;
 
 // Presence channel
 Broadcast::presence("chat.1")
-    .join(user_id)
-    .await?;
+    .join(user_id)?;
 ```
 
 ---
@@ -720,7 +705,7 @@ Protect your API from abuse with rate limiting.
 ### Example
 
 ```rust
-use rf_http::middleware;
+use rf::middleware;
 
 // Global rate limit (60 requests per minute)
 router.use_middleware(middleware::rate_limit(60, 60));
@@ -754,21 +739,21 @@ Multi-language support with translation files.
 ### Example
 
 ```rust
-use rf_i18n::Trans;
+use rf::Trans;
 
 // Simple translation
-let message = Trans::get("welcome.message").await?;
+let message = Trans::get("welcome.message")?;
 
 // With parameters
 let message = Trans::get("welcome.user", json!({
     "name": "John"
-})).await?;
+}))?;
 
 // Pluralization
-let message = Trans::choice("messages.count", 5).await?;
+let message = Trans::choice("messages.count", 5)?;
 
 // Change locale
-Trans::set_locale("de").await?;
+Trans::set_locale("de")?;
 ```
 
 ---
@@ -788,18 +773,18 @@ GraphQL API support with schema generation.
 ### Example
 
 ```rust
-use rf_graphql::{Schema, Object, Context};
+use rf::{Schema, Object, Context};
 
 #[Object]
 impl Query {
     async fn users(&self, ctx: &Context<'_>) -> Result<Vec<User>> {
         let db = ctx.data::<Database>()?;
-        Ok(User::find().all(db).await?)
+        Ok(User::find().all(db)?)
     }
 
     async fn user(&self, ctx: &Context<'_>, id: i32) -> Result<Option<User>> {
         let db = ctx.data::<Database>()?;
-        Ok(User::find_by_id(id).one(db).await?)
+        Ok(User::find_by_id(id).one(db)?)
     }
 }
 
@@ -812,7 +797,7 @@ impl Mutation {
         email: String,
     ) -> Result<User> {
         let db = ctx.data::<Database>()?;
-        let user = User::create(name, email).insert(db).await?;
+        let user = User::create(name, email).insert(db)?;
         Ok(user)
     }
 }
@@ -835,12 +820,12 @@ Monitor application health and dependencies.
 ### Example
 
 ```rust
-use rf_health::{HealthCheck, Check};
+use rf::{HealthCheck, Check};
 
 let health = HealthCheck::new()
     .register(Check::database())
     .register(Check::cache())
-    .register(Check::custom("api", || async {
+    .register(Check::custom("api", || {
         // Custom health check logic
         Ok(())
     }));
@@ -866,7 +851,7 @@ Track user actions and system events.
 ### Example
 
 ```rust
-use rf_audit::{Audit, AuditLog};
+use rf::{Audit, AuditLog};
 
 // Automatic tracking (via trait)
 #[derive(Model, Auditable)]
@@ -882,14 +867,12 @@ AuditLog::create()
         "amount": 99.99,
         "currency": "USD"
     }))
-    .save()
-    .await?;
+    .save()?;
 
 // Query logs
 let logs = AuditLog::for_user(user_id)
     .event_type("payment.processed")
-    .get()
-    .await?;
+    .get()?;
 ```
 
 ---
@@ -977,11 +960,11 @@ Dependency injection container for managing services.
 ### Example
 
 ```rust
-use rf_container::Container;
+use rf::Container;
 
 // Register service
 let container = Container::new();
-container.singleton(|| Database::connect().await);
+container.singleton(|| Database::connect());
 container.bind(|| EmailService::new());
 
 // Resolve service
@@ -995,7 +978,7 @@ pub struct AppServiceProvider;
 
 impl ServiceProvider for AppServiceProvider {
     fn register(&self, container: &Container) {
-        container.singleton(|| Database::connect().await);
+        container.singleton(|| Database::connect());
         container.bind(|| Cache::redis());
     }
 
@@ -1024,18 +1007,17 @@ Comprehensive testing utilities.
 ### Example
 
 ```rust
-use rf_testing::{TestCase, DatabaseTestCase};
+use rf::{TestCase, DatabaseTestCase};
 
 #[tokio::test]
 async fn test_user_registration() {
-    let mut test = TestCase::new().await;
+    let mut test = TestCase::new();
 
     let response = test.post("/auth/register", json!({
         "email": "test@example.com",
         "name": "Test User",
         "password": "password123"
-    }))
-    .await;
+    }));
 
     response.assert_status(201);
     response.assert_json_contains(json!({
@@ -1047,8 +1029,7 @@ async fn test_user_registration() {
     // Verify in database
     let user = User::find()
         .filter(User::Column::Email.eq("test@example.com"))
-        .one(&test.db())
-        .await?
+        .one(&test.db())?
         .unwrap();
 
     assert_eq!(user.name, "Test User");

@@ -101,7 +101,7 @@ This creates two files:
 Edit `src/models/user.rs`:
 
 ```rust
-use rf_orm::prelude::*;
+use rf::prelude::*;
 use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
 
@@ -147,7 +147,7 @@ forge make:model Post --migration
 Edit `src/models/post.rs`:
 
 ```rust
-use rf_orm::prelude::*;
+use rf::prelude::*;
 use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
 
@@ -276,10 +276,7 @@ forge migrate
 Create `src/controllers/auth_controller.rs`:
 
 ```rust
-use rf_http::{Request, Response, Json};
-use rf_auth::Hash;
-use rf::Auth;
-use rf_validation::Validate;
+use rf::{Request, Response, Json, Hash, Auth, Validate};
 use serde::{Deserialize, Serialize};
 use crate::models::user;
 
@@ -309,7 +306,7 @@ pub struct AuthResponse {
     pub user: user::Model,
 }
 
-pub async fn register(
+pub fn register(
     Json(payload): Json<RegisterRequest>,
     db: Database,
 ) -> Result<Response, Error> {
@@ -319,8 +316,7 @@ pub async fn register(
     // Check if user exists
     let existing = user::Entity::find()
         .filter(user::Column::Email.eq(&payload.email))
-        .one(&db)
-        .await?;
+        .one(&db)?;
 
     if existing.is_some() {
         return Err(Error::BadRequest("Email already registered".into()));
@@ -337,10 +333,10 @@ pub async fn register(
         ..Default::default()
     };
 
-    let user = user.insert(&db).await?;
+    let user = user.insert(&db)?;
 
     // Login user using Laravel-style Auth facade
-    Auth::login(user.clone()).await?;
+    Auth::login(user.clone())?;
 
     Ok(Response::json(AuthResponse {
         message: "Registration successful".to_string(),
@@ -348,7 +344,7 @@ pub async fn register(
     }))
 }
 
-pub async fn login(
+pub fn login(
     Json(payload): Json<LoginRequest>,
     db: Database,
 ) -> Result<Response, Error> {
@@ -358,8 +354,7 @@ pub async fn login(
     // Find user
     let user = user::Entity::find()
         .filter(user::Column::Email.eq(&payload.email))
-        .one(&db)
-        .await?
+        .one(&db)?
         .ok_or_else(|| Error::Unauthorized("Invalid credentials".into()))?;
 
     // Verify password
@@ -368,7 +363,7 @@ pub async fn login(
     }
 
     // Login using Laravel-style Auth facade
-    Auth::login(user.clone()).await?;
+    Auth::login(user.clone())?;
 
     Ok(Response::json(AuthResponse {
         message: "Login successful".to_string(),
@@ -376,16 +371,16 @@ pub async fn login(
     }))
 }
 
-pub async fn logout() -> Result<Response, Error> {
+pub fn logout() -> Result<Response, Error> {
     // Logout using Laravel-style Auth facade
-    Auth::logout().await;
+    Auth::logout();
 
     Ok(Response::json(json!({ "message": "Logged out successfully" })))
 }
 
-pub async fn me() -> Result<Response, Error> {
+pub fn me() -> Result<Response, Error> {
     // Get current user using Auth facade
-    if let Some(user) = Auth::user::<user::Model>().await {
+    if let Some(user) = Auth::user::<user::Model>() {
         Ok(Response::json(user))
     } else {
         Err(Error::Unauthorized("Not authenticated".into()))
@@ -398,9 +393,7 @@ pub async fn me() -> Result<Response, Error> {
 Create `src/controllers/post_controller.rs`:
 
 ```rust
-use rf_http::{Request, Response, Json};
-use rf_auth::AuthGuard;
-use rf_validation::Validate;
+use rf::{Request, Response, Json, AuthGuard, Validate};
 use serde::{Deserialize, Serialize};
 use crate::models::post;
 
@@ -415,28 +408,26 @@ pub struct CreatePostRequest {
     pub published: Option<bool>,
 }
 
-pub async fn index(db: Database) -> Result<Response, Error> {
+pub fn index(db: Database) -> Result<Response, Error> {
     let posts = post::Entity::find()
         .filter(post::Column::Published.eq(true))
-        .all(&db)
-        .await?;
+        .all(&db)?;
 
     Ok(Response::json(posts))
 }
 
-pub async fn show(
+pub fn show(
     Path(id): Path<i32>,
     db: Database,
 ) -> Result<Response, Error> {
     let post = post::Entity::find_by_id(id)
-        .one(&db)
-        .await?
+        .one(&db)?
         .ok_or_else(|| Error::NotFound("Post not found".into()))?;
 
     Ok(Response::json(post))
 }
 
-pub async fn store(
+pub fn store(
     auth: AuthGuard,
     Json(payload): Json<CreatePostRequest>,
     db: Database,
@@ -453,12 +444,12 @@ pub async fn store(
         ..Default::default()
     };
 
-    let post = post.insert(&db).await?;
+    let post = post.insert(&db)?;
 
     Ok(Response::json(post).status(201))
 }
 
-pub async fn update(
+pub fn update(
     auth: AuthGuard,
     Path(id): Path<i32>,
     Json(payload): Json<CreatePostRequest>,
@@ -466,8 +457,7 @@ pub async fn update(
 ) -> Result<Response, Error> {
     // Find post
     let post = post::Entity::find_by_id(id)
-        .one(&db)
-        .await?
+        .one(&db)?
         .ok_or_else(|| Error::NotFound("Post not found".into()))?;
 
     // Check ownership
@@ -481,20 +471,19 @@ pub async fn update(
     post.content = Set(payload.content);
     post.published = Set(payload.published.unwrap_or(post.published.unwrap()));
 
-    let post = post.update(&db).await?;
+    let post = post.update(&db)?;
 
     Ok(Response::json(post))
 }
 
-pub async fn destroy(
+pub fn destroy(
     auth: AuthGuard,
     Path(id): Path<i32>,
     db: Database,
 ) -> Result<Response, Error> {
     // Find post
     let post = post::Entity::find_by_id(id)
-        .one(&db)
-        .await?
+        .one(&db)?
         .ok_or_else(|| Error::NotFound("Post not found".into()))?;
 
     // Check ownership
@@ -503,7 +492,7 @@ pub async fn destroy(
     }
 
     // Delete post
-    post.delete(&db).await?;
+    post.delete(&db)?;
 
     Ok(Response::no_content())
 }
@@ -517,10 +506,7 @@ Edit `src/main.rs`:
 mod models;
 mod controllers;
 
-use rf_core::Application;
-use rf::Route;
-use rf_http::middleware;
-use rf_orm::Database;
+use rf::{Application, Route, middleware, Database};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

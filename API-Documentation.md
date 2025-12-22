@@ -9,7 +9,7 @@ Comprehensive API documentation for RustForge v1.0.0.
 The core framework module providing application bootstrapping and lifecycle management.
 
 ```rust
-use rf_core::Application;
+use rf::Application;
 
 // Create application
 let app = Application::new();
@@ -21,7 +21,7 @@ let app = Application::builder()
     .build()?;
 
 // Run application
-app.run().await?;
+app.run()?;
 ```
 
 **Key Types:**
@@ -38,7 +38,7 @@ Database ORM based on SeaORM with additional Laravel-like features.
 #### Defining Models
 
 ```rust
-use rf_orm::prelude::*;
+use rf::prelude::*;
 use serde::{Serialize, Deserialize};
 
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Serialize, Deserialize)]
@@ -69,29 +69,26 @@ impl ActiveModelBehavior for ActiveModel {}
 
 ```rust
 // Find all
-let users = User::find().all(&db).await?;
+let users = User::find().all(&db)?;
 
 // Find by primary key
-let user = User::find_by_id(1).one(&db).await?;
+let user = User::find_by_id(1).one(&db)?;
 
 // Filtering
 let active_users = User::find()
     .filter(User::Column::Active.eq(true))
     .order_by_asc(User::Column::Name)
-    .all(&db)
-    .await?;
+    .all(&db)?;
 
 // Pagination
 let page = User::find()
     .paginate(&db, 20)
-    .fetch_page(0)
-    .await?;
+    .fetch_page(0)?;
 
 // Relationships
 let user_with_posts = User::find_by_id(1)
     .find_with_related(Post::Entity)
-    .all(&db)
-    .await?;
+    .all(&db)?;
 ```
 
 #### Creating & Updating
@@ -103,15 +100,15 @@ let user = User::ActiveModel {
     email: Set("john@example.com".to_string()),
     ..Default::default()
 };
-let user = user.insert(&db).await?;
+let user = user.insert(&db)?;
 
 // Update
 let mut user: User::ActiveModel = user.into();
 user.name = Set("Jane".to_string());
-let user = user.update(&db).await?;
+let user = user.update(&db)?;
 
 // Delete
-user.delete(&db).await?;
+user.delete(&db)?;
 ```
 
 **Key Types:**
@@ -130,8 +127,7 @@ HTTP routing and request/response handling.
 #### Router (Laravel-style Route Facade)
 
 ```rust
-use rf::Route;
-use rf_http::{Request, Response, Json};
+use rf::{Route, Request, Response, Json};
 
 // Basic routes with Laravel-style facade
 Route::get("/", home);
@@ -140,7 +136,7 @@ Route::put("/users/:id", update_user);
 Route::delete("/users/:id", delete_user);
 
 // Route parameters
-Route::get("/users/:id", |Path(id): Path<i32>| async move {
+Route::get("/users/:id", |Path(id): Path<i32>| {
     // Use id
 });
 
@@ -167,30 +163,30 @@ Route::middleware(&["auth", "verified", "admin"]).group(|| {
 #### Request Handling
 
 ```rust
-use rf_http::{Request, Json, Query, Path, Form};
+use rf::{Request, Json, Query, Path, Form};
 
 // JSON body
-async fn create_user(Json(payload): Json<CreateUserRequest>) -> Result<Response> {
+fn create_user(Json(payload): Json<CreateUserRequest>) -> Result<Response> {
     // payload is deserialized
 }
 
 // Query parameters
-async fn list_users(Query(params): Query<ListParams>) -> Result<Response> {
+fn list_users(Query(params): Query<ListParams>) -> Result<Response> {
     // params.page, params.limit
 }
 
 // Path parameters
-async fn get_user(Path(id): Path<i32>) -> Result<Response> {
+fn get_user(Path(id): Path<i32>) -> Result<Response> {
     // id from URL
 }
 
 // Form data
-async fn submit_form(Form(data): Form<FormData>) -> Result<Response> {
+fn submit_form(Form(data): Form<FormData>) -> Result<Response> {
     // data from form
 }
 
 // Request headers
-async fn handler(req: Request) -> Result<Response> {
+fn handler(req: Request) -> Result<Response> {
     let auth_header = req.headers().get("Authorization");
 }
 ```
@@ -198,7 +194,7 @@ async fn handler(req: Request) -> Result<Response> {
 #### Response Building
 
 ```rust
-use rf_http::Response;
+use rf::Response;
 
 // JSON response
 Response::json(data)
@@ -242,64 +238,63 @@ Authentication and authorization with Laravel-style Auth facade.
 #### Auth Facade (Laravel-style)
 
 ```rust
-use rf::Auth;
-use rf_auth::Hash;
+use rf::{Auth, Hash};
 
 // Login user (like Laravel's Auth::login)
-Auth::login(user).await?;
+Auth::login(user)?;
 
 // Attempt login with credentials (like Laravel's Auth::attempt)
 let credentials = json!({
     "email": "user@example.com",
     "password": "secret"
 });
-if Auth::attempt(credentials).await? {
+if Auth::attempt(credentials)? {
     println!("Login successful!");
 }
 
 // Check if authenticated
-if Auth::check().await {
+if Auth::check() {
     println!("User is logged in");
 }
 
 // Check if guest
-if Auth::guest().await {
+if Auth::guest() {
     println!("User is not logged in");
 }
 
 // Get current user
-if let Some(user) = Auth::user::<User>().await {
+if let Some(user) = Auth::user::<User>() {
     println!("Welcome, {}", user.name);
 }
 
 // Get user ID
-if let Some(id) = Auth::id().await {
+if let Some(id) = Auth::id() {
     println!("User ID: {}", id);
 }
 
 // Login with remember me
-Auth::login_using_id(user_id, true).await?;
+Auth::login_using_id(user_id, true)?;
 
 // Check if via remember
-if Auth::via_remember().await {
+if Auth::via_remember() {
     println!("Logged in via remember token");
 }
 
 // Logout
-Auth::logout().await;
+Auth::logout();
 
 // Use specific guard
-let api_guard = Auth::guard("api").await;
-if api_guard.check().await {
+let api_guard = Auth::guard("api");
+if api_guard.check() {
     println!("Authenticated on API guard");
 }
 
 // Role checks
-if Auth::has_role("admin").await {
+if Auth::has_role("admin") {
     println!("User is admin");
 }
 
-if Auth::has_any_role(&["admin", "moderator"]).await {
+if Auth::has_any_role(&["admin", "moderator"]) {
     println!("User has elevated privileges");
 }
 ```
@@ -307,7 +302,7 @@ if Auth::has_any_role(&["admin", "moderator"]).await {
 #### Password Hashing
 
 ```rust
-use rf_auth::Hash;
+use rf::Hash;
 
 // Hash password
 let hash = Hash::make("password123")?;
@@ -342,7 +337,7 @@ Input validation framework.
 #### Validation Rules
 
 ```rust
-use rf_validation::{Validate, ValidationRule};
+use rf::{Validate, ValidationRule};
 
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateUserRequest {
@@ -373,7 +368,7 @@ match result {
 #### Custom Validators
 
 ```rust
-use rf_validation::{Validator, ValidationError};
+use rf::{Validator, ValidationError};
 
 pub struct UniqueEmail;
 
@@ -381,8 +376,7 @@ impl Validator for UniqueEmail {
     async fn validate(&self, value: &str, _context: &Context) -> Result<(), ValidationError> {
         let exists = User::find()
             .filter(User::Column::Email.eq(value))
-            .count(&db)
-            .await? > 0;
+            .count(&db)? > 0;
 
         if exists {
             return Err(ValidationError::new("email_exists", "Email already registered"));
@@ -412,44 +406,44 @@ use rf::Cache;
 use std::time::Duration;
 
 // Put value in cache
-Cache::put("key", &"value", Duration::from_secs(3600)).await?;
+Cache::put("key", &"value", Duration::from_secs(3600))?;
 
 // Get value from cache
-let value: Option<String> = Cache::get("key").await?;
+let value: Option<String> = Cache::get("key")?;
 
 // Check if key exists
-if Cache::has("key").await? {
+if Cache::has("key")? {
     println!("Key exists");
 }
 
 // Remember (cache with closure) - like Laravel's Cache::remember
-let users = Cache::remember("users:all", Duration::from_secs(3600), || async {
-    Ok(User::find().all(&db).await?)
-}).await?;
+let users = Cache::remember("users:all", Duration::from_secs(3600), || {
+    Ok(User::find().all(&db))
+})?;
 
 // Remember forever
-let settings = Cache::remember_forever("settings", || async {
-    Ok(load_settings().await?)
-}).await?;
+let settings = Cache::remember_forever("settings", || {
+    Ok(load_settings())
+})?;
 
 // Store forever (no expiration)
-Cache::forever("key", &"value").await?;
+Cache::forever("key", &"value")?;
 
 // Add only if doesn't exist
-let added = Cache::add("unique_key", &"value", Duration::from_secs(60)).await?;
+let added = Cache::add("unique_key", &"value", Duration::from_secs(60))?;
 
 // Pull: get and delete
-let value: Option<String> = Cache::pull("temp_key").await?;
+let value: Option<String> = Cache::pull("temp_key")?;
 
 // Forget (delete single key)
-Cache::forget("key").await?;
+Cache::forget("key")?;
 
 // Flush all cache
-Cache::flush().await?;
+Cache::flush()?;
 
 // Increment/decrement counters
-Cache::increment("counter", 1).await?;
-Cache::decrement("counter", 1).await?;
+Cache::increment("counter", 1)?;
+Cache::decrement("counter", 1)?;
 ```
 
 #### Cache Tags
@@ -459,11 +453,11 @@ use rf::Cache;
 use std::time::Duration;
 
 // Create tagged cache
-let tagged = Cache::tags(&["users", "posts"]).await;
-tagged.set("key", &"value", Duration::from_secs(3600)).await?;
+let tagged = Cache::tags(&["users", "posts"]);
+tagged.set("key", &"value", Duration::from_secs(3600))?;
 
 // Flush all entries with specific tag
-Cache::tags(&["users"]).await.flush().await?;
+Cache::tags(&["users"]).flush()?;
 ```
 
 **Key Types:**
@@ -479,7 +473,7 @@ Background job processing.
 #### Defining Jobs
 
 ```rust
-use rf_jobs::{Job, JobContext};
+use rf::{Job, JobContext};
 use serde::{Serialize, Deserialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -496,8 +490,7 @@ impl Job for SendEmailJob {
         Mail::to(&self.to)
             .subject(&self.subject)
             .body(&self.body)
-            .send()
-            .await?;
+            .send()?;
 
         Ok(())
     }
@@ -515,27 +508,27 @@ impl Job for SendEmailJob {
 #### Dispatching Jobs
 
 ```rust
-use rf_queue::Queue;
+use rf::Queue;
 
 // Dispatch immediately
 Queue::push(SendEmailJob {
     to: "user@example.com".to_string(),
     subject: "Hello".to_string(),
     body: "Welcome!".to_string(),
-}).await?;
+})?;
 
 // Delay (in seconds)
-Queue::later(60, job).await?;
+Queue::later(60, job)?;
 
 // Specific queue
-Queue::on("emails").push(job).await?;
+Queue::on("emails").push(job)?;
 
 // Chain jobs
 Queue::chain(vec![
     Box::new(job1),
     Box::new(job2),
     Box::new(job3),
-]).await?;
+])?;
 ```
 
 **Key Types:**
@@ -553,14 +546,13 @@ Email sending.
 #### Sending Emails
 
 ```rust
-use rf_mail::Mail;
+use rf::Mail;
 
 // Simple email
 Mail::to("user@example.com")
     .subject("Welcome!")
     .body("Welcome to RustForge!")
-    .send()
-    .await?;
+    .send()?;
 
 // With template
 Mail::to("user@example.com")
@@ -568,29 +560,25 @@ Mail::to("user@example.com")
     .view("emails.order", json!({
         "order_id": 12345
     }))
-    .send()
-    .await?;
+    .send()?;
 
 // With attachment
 Mail::to("user@example.com")
     .subject("Invoice")
     .attach("/path/to/invoice.pdf")
-    .send()
-    .await?;
+    .send()?;
 
 // Multiple recipients
 Mail::to("user1@example.com")
     .cc("user2@example.com")
     .bcc("admin@example.com")
     .subject("Newsletter")
-    .send()
-    .await?;
+    .send()?;
 
 // Queue email
 Mail::to("user@example.com")
     .subject("Welcome")
-    .queue()
-    .await?;
+    .queue()?;
 ```
 
 **Key Types:**
@@ -610,32 +598,32 @@ File storage with Laravel-style Storage facade.
 use rf::Storage;
 
 // Put file (uses default disk)
-Storage::put("path/to/file.txt", contents).await?;
+Storage::put("path/to/file.txt", contents)?;
 
 // Get file
-let contents = Storage::get("path/to/file.txt").await?;
+let contents = Storage::get("path/to/file.txt")?;
 
 // Delete file
-Storage::delete("path/to/file.txt").await?;
+Storage::delete("path/to/file.txt")?;
 
 // Check existence
-if Storage::exists("path/to/file.txt").await? {
+if Storage::exists("path/to/file.txt")? {
     println!("File exists");
 }
 
 // Use specific disk
-Storage::disk("s3").put("uploads/photo.jpg", contents).await?;
-let contents = Storage::disk("s3").get("uploads/photo.jpg").await?;
+Storage::disk("s3").put("uploads/photo.jpg", contents)?;
+let contents = Storage::disk("s3").get("uploads/photo.jpg")?;
 
 // Copy file
-Storage::copy("old.txt", "new.txt").await?;
+Storage::copy("old.txt", "new.txt")?;
 
 // Move file
-Storage::move_file("old.txt", "new.txt").await?;
+Storage::move_file("old.txt", "new.txt")?;
 
 // File info
-let size = Storage::size("path/to/file.txt").await?;
-let modified = Storage::last_modified("path/to/file.txt").await?;
+let size = Storage::size("path/to/file.txt")?;
+let modified = Storage::last_modified("path/to/file.txt")?;
 ```
 
 #### Directory Operations
@@ -644,13 +632,13 @@ let modified = Storage::last_modified("path/to/file.txt").await?;
 use rf::Storage;
 
 // List files in directory
-let files = Storage::files("directory/").await?;
+let files = Storage::files("directory/")?;
 
 // List all files (recursive)
-let all_files = Storage::all_files("directory/").await?;
+let all_files = Storage::all_files("directory/")?;
 
 // List directories
-let dirs = Storage::directories("directory/").await?;
+let dirs = Storage::directories("directory/")?;
 ```
 
 #### Temporary URLs
@@ -658,8 +646,7 @@ let dirs = Storage::directories("directory/").await?;
 ```rust
 // Generate signed URL (1 hour)
 let url = Storage::disk("s3")
-    .temporary_url("private/file.pdf", 3600)
-    .await?;
+    .temporary_url("private/file.pdf", 3600)?;
 ```
 
 **Key Types:**
@@ -673,7 +660,7 @@ let url = Storage::disk("s3")
 ### Available Middleware
 
 ```rust
-use rf_http::middleware;
+use rf::middleware;
 
 // Authentication
 router.use_middleware(middleware::auth());
@@ -697,7 +684,7 @@ router.use_middleware(middleware::compress());
 ### Custom Middleware
 
 ```rust
-use rf_http::{Middleware, Request, Response, Next};
+use rf::{Middleware, Request, Response, Next};
 
 pub struct CustomMiddleware;
 
@@ -707,7 +694,7 @@ impl Middleware for CustomMiddleware {
         // Before request
         println!("Before: {}", req.uri());
 
-        let response = next.run(req).await?;
+        let response = next.run(req)?;
 
         // After request
         println!("After: {}", response.status());
@@ -724,7 +711,7 @@ impl Middleware for CustomMiddleware {
 ### Error Types
 
 ```rust
-use rf_core::Error;
+use rf::Error;
 
 // Application errors
 pub enum Error {
@@ -794,7 +781,7 @@ AWS_BUCKET=bucket
 ### Accessing Config
 
 ```rust
-use rf_core::Config;
+use rf::Config;
 
 let app_name = Config::get("app.name")?;
 let database_url = Config::get("database.url")?;
@@ -808,17 +795,17 @@ let debug = Config::get("app.debug").unwrap_or(false);
 ### HTTP Testing
 
 ```rust
-use rf_testing::TestCase;
+use rf::TestCase;
 
 #[tokio::test]
 async fn test_user_registration() {
-    let test = TestCase::new().await;
+    let test = TestCase::new();
 
     let response = test.post("/auth/register", json!({
         "email": "test@example.com",
         "name": "Test User",
         "password": "password123"
-    })).await;
+    }));
 
     response.assert_status(201);
     response.assert_json(json!({
@@ -830,15 +817,14 @@ async fn test_user_registration() {
 ### Database Testing
 
 ```rust
-use rf_testing::DatabaseTestCase;
+use rf::DatabaseTestCase;
 
 #[tokio::test]
 async fn test_user_creation() {
-    let test = DatabaseTestCase::new().await;
+    let test = DatabaseTestCase::new();
 
     let user = User::factory()
-        .create(&test.db())
-        .await?;
+        .create(&test.db())?;
 
     assert_eq!(user.email, "test@example.com");
 }

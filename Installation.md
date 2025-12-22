@@ -43,33 +43,11 @@ Add RustForge dependencies to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-# Core framework
-rf-core = "1.0.0"
+# RustForge - All-in-one framework
+rf = "1.0.0"
 
-# Database & ORM
-rf-orm = "1.0.0"
+# Database (SeaORM is used internally)
 sea-orm = "0.12"
-
-# HTTP & Routing
-rf-http = "1.0.0"
-
-# Authentication
-rf-auth = "1.0.0"
-
-# Validation
-rf-validation = "1.0.0"
-
-# Caching
-rf-cache = "1.0.0"
-
-# Queue & Jobs
-rf-queue = "1.0.0"
-rf-jobs = "1.0.0"
-
-# Additional features (optional)
-rf-mail = "1.0.0"
-rf-storage = "1.0.0"
-rf-broadcast = "1.0.0"
 
 # Async runtime
 tokio = { version = "1.37", features = ["full"] }
@@ -77,6 +55,9 @@ tokio = { version = "1.37", features = ["full"] }
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+
+# Optional: For datetime handling
+chrono = "0.4"
 ```
 
 Then run:
@@ -229,8 +210,7 @@ Create a simple test file to verify your installation:
 
 ```rust
 // src/main.rs
-use rf_core::Application;
-use rf_http::Router;
+use rf::{Application, Router};
 
 #[tokio::main]
 async fn main() {
@@ -239,13 +219,13 @@ async fn main() {
 
     // Create router
     let mut router = Router::new();
-    router.get("/", || async {
+    router.get("/", || {
         "Hello, RustForge!"
     });
 
     // Start server
     println!("Server running at http://localhost:8000");
-    app.serve(router).await.unwrap();
+    app.serve(router).unwrap();
 }
 ```
 
@@ -261,9 +241,9 @@ Visit `http://localhost:8000` in your browser. You should see "Hello, RustForge!
 
 ### Common Issues
 
-#### Issue: "Cannot find crate rf-core"
+#### Issue: "Cannot find crate rf"
 
-**Solution**: Ensure you've added all dependencies to `Cargo.toml` and run `cargo build`.
+**Solution**: Ensure you've added `rf = "1.0.0"` to your `Cargo.toml` and run `cargo build`.
 
 #### Issue: "Database connection failed"
 
@@ -307,7 +287,7 @@ To update to the latest version:
 ```bash
 # Update dependencies in Cargo.toml to latest version
 [dependencies]
-rf-core = "1.0.0"  # Update to latest version
+rf = "1.0.0"  # Update to latest version
 
 # Update cargo
 cargo update

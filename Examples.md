@@ -40,7 +40,7 @@ src/
 ### Models (src/models/post.rs)
 
 ```rust
-use rf_orm::prelude::*;
+use rf::prelude::*;
 use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
 
@@ -92,7 +92,7 @@ impl Model {
 ### Request Validation (src/requests/post_request.rs)
 
 ```rust
-use rf_validation::Validate;
+use rf::Validate;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize, Validate)]
@@ -121,11 +121,7 @@ pub struct UpdatePostRequest {
 ### Controller (src/controllers/post_controller.rs)
 
 ```rust
-use rf_http::{Response, Json, Path, Query};
-use rf::DB;
-use rf::Cache;
-use rf::Auth;
-use rf::Event;
+use rf::{Response, Json, Path, Query, DB, Cache, Auth, Event};
 use std::time::Duration;
 use serde::Deserialize;
 use crate::requests::post_request::*;
@@ -137,7 +133,7 @@ pub struct ListQuery {
     published: Option<bool>,
 }
 
-pub async fn index(Query(params): Query<ListQuery>) -> Result<Response, Error> {
+pub fn index(Query(params): Query<ListQuery>) -> Result<Response, Error> {
     let page = params.page.unwrap_or(1);
     let per_page = params.per_page.unwrap_or(15);
 
@@ -152,27 +148,26 @@ pub async fn index(Query(params): Query<ListQuery>) -> Result<Response, Error> {
 
         Ok(query
             .order_by_desc("created_at")
-            .paginate(per_page, page)
-            .await?)
-    }).await?;
+            .paginate(per_page, page))
+    })?;
 
     Ok(Response::json(posts))
 }
 
-pub async fn show(Path(id): Path<i32>) -> Result<Response, Error> {
+pub fn show(Path(id): Path<i32>) -> Result<Response, Error> {
     let post = DB::table("posts")
-        .find(id).await?
+        .find(id)?
         .ok_or_else(|| Error::NotFound("Post not found".into()))?;
 
-    Queue::push(IncrementViewsJob { post_id: id }).await?;
+    Queue::push(IncrementViewsJob { post_id: id })?;
 
     Ok(Response::json(post))
 }
 
-pub async fn store(Json(payload): Json<CreatePostRequest>) -> Result<Response, Error> {
+pub fn store(Json(payload): Json<CreatePostRequest>) -> Result<Response, Error> {
     payload.validate()?;
 
-    let user_id = Auth::id().await.ok_or(Error::Unauthorized("Not logged in".into()))?;
+    let user_id = Auth::id().ok_or(Error::Unauthorized("Not logged in".into()))?;
 
     let post = DB::table("posts").create(json!({
         "user_id": user_id,
@@ -180,23 +175,23 @@ pub async fn store(Json(payload): Json<CreatePostRequest>) -> Result<Response, E
         "slug": generate_slug(&payload.title),
         "content": payload.content,
         "published": payload.published.unwrap_or(false)
-    })).await?;
+    }))?;
 
     // Clear cache
-    Cache::tags(&["posts"]).await.flush().await?;
+    Cache::tags(&["posts"]).flush()?;
 
     // Dispatch event
-    Event::dispatch("post.created", json!({"post_id": id})).await?;
+    Event::dispatch("post.created", json!({"post_id": id}))?;
 
     Ok(Response::json(post).status(201))
 }
 
-pub async fn update(Path(id): Path<i32>, Json(payload): Json<UpdatePostRequest>) -> Result<Response, Error> {
+pub fn update(Path(id): Path<i32>, Json(payload): Json<UpdatePostRequest>) -> Result<Response, Error> {
     payload.validate()?;
 
-    let user_id = Auth::id().await.ok_or(Error::Unauthorized("Not logged in".into()))?;
+    let user_id = Auth::id().ok_or(Error::Unauthorized("Not logged in".into()))?;
 
-    let post = DB::table("posts").find(id).await?
+    let post = DB::table("posts").find(id)?
         .ok_or_else(|| Error::NotFound("Post not found".into()))?;
 
     if post["user_id"] != user_id {
@@ -217,19 +212,19 @@ pub async fn update(Path(id): Path<i32>, Json(payload): Json<UpdatePostRequest>)
 
     DB::table("posts")
         .r#where("id", id)
-        .update(update_data).await?;
+        .update(update_data)?;
 
-    let post = DB::table("posts").find(id).await?;
+    let post = DB::table("posts").find(id)?;
 
-    Cache::tags(&["posts"]).await.flush().await?;
+    Cache::tags(&["posts"]).flush()?;
 
     Ok(Response::json(post))
 }
 
-pub async fn destroy(Path(id): Path<i32>) -> Result<Response, Error> {
-    let user_id = Auth::id().await.ok_or(Error::Unauthorized("Not logged in".into()))?;
+pub fn destroy(Path(id): Path<i32>) -> Result<Response, Error> {
+    let user_id = Auth::id().ok_or(Error::Unauthorized("Not logged in".into()))?;
 
-    let post = DB::table("posts").find(id).await?
+    let post = DB::table("posts").find(id)?
         .ok_or_else(|| Error::NotFound("Post not found".into()))?;
 
     if post["user_id"] != user_id {
@@ -238,9 +233,9 @@ pub async fn destroy(Path(id): Path<i32>) -> Result<Response, Error> {
 
     DB::table("posts")
         .r#where("id", id)
-        .delete().await?;
+        .delete()?;
 
-    Cache::tags(&["posts"]).await.flush().await?;
+    Cache::tags(&["posts"]).flush()?;
 
     Ok(Response::no_content())
 }
@@ -253,10 +248,8 @@ mod models;
 mod controllers;
 mod requests;
 
-use rf_core::Application;
-use rf::Route;
-use rf_http::middleware;
-use rf_orm::Database;
+use rf::{Application, Route, Database};
+use rf::middleware;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -291,11 +284,7 @@ Complete authentication system with registration, login, and password reset usin
 ### Auth Controller
 
 ```rust
-use rf_http::{Request, Response, Json};
-use rf_auth::Hash;
-use rf::Auth;
-use rf::Mail;
-use rf_validation::Validate;
+use rf::{Request, Response, Json, Hash, Auth, Mail, Validate};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize, Validate)]
@@ -319,7 +308,7 @@ pub struct AuthResponse {
     pub user: User,
 }
 
-pub async fn register(
+pub fn register(
     Json(payload): Json<RegisterRequest>,
     db: Database,
 ) -> Result<Response, Error> {
@@ -328,8 +317,7 @@ pub async fn register(
     // Check if email exists
     let existing = User::find()
         .filter(User::Column::Email.eq(&payload.email))
-        .one(&db)
-        .await?;
+        .one(&db)?;
 
     if existing.is_some() {
         return Err(Error::BadRequest("Email already registered".into()));
@@ -347,17 +335,16 @@ pub async fn register(
         ..Default::default()
     };
 
-    let user = user.insert(&db).await?;
+    let user = user.insert(&db)?;
 
     // Send verification email using Mail facade
     Mail::to(&user.email)
         .subject("Verify your email")
         .view("emails.verify", json!({ "user": &user }))
-        .queue()
-        .await?;
+        .queue()?;
 
     // Login using Auth facade (like Laravel!)
-    Auth::login(user.clone()).await?;
+    Auth::login(user.clone())?;
 
     Ok(Response::json(AuthResponse {
         message: "Registration successful".to_string(),
@@ -365,7 +352,7 @@ pub async fn register(
     }).status(201))
 }
 
-pub async fn login(
+pub fn login(
     Json(payload): Json<LoginRequest>,
     db: Database,
 ) -> Result<Response, Error> {
@@ -373,8 +360,7 @@ pub async fn login(
 
     let user = User::find()
         .filter(User::Column::Email.eq(&payload.email))
-        .one(&db)
-        .await?
+        .one(&db)?
         .ok_or_else(|| Error::Unauthorized("Invalid credentials".into()))?;
 
     if !Hash::check(&payload.password, &user.password)? {
@@ -382,7 +368,7 @@ pub async fn login(
     }
 
     // Login using Laravel-style Auth facade
-    Auth::login(user.clone()).await?;
+    Auth::login(user.clone())?;
 
     Ok(Response::json(AuthResponse {
         message: "Login successful".to_string(),
@@ -390,22 +376,22 @@ pub async fn login(
     }))
 }
 
-pub async fn logout() -> Result<Response, Error> {
+pub fn logout() -> Result<Response, Error> {
     // Logout using Auth facade
-    Auth::logout().await;
+    Auth::logout();
     Ok(Response::json(json!({ "message": "Logged out successfully" })))
 }
 
-pub async fn me() -> Result<Response, Error> {
+pub fn me() -> Result<Response, Error> {
     // Get current user using Auth facade
-    if let Some(user) = Auth::user::<User>().await {
+    if let Some(user) = Auth::user::<User>() {
         Ok(Response::json(user))
     } else {
         Err(Error::Unauthorized("Not authenticated".into()))
     }
 }
 
-pub async fn forgot_password(
+pub fn forgot_password(
     Json(payload): Json<ForgotPasswordRequest>,
     db: Database,
 ) -> Result<Response, Error> {
@@ -413,8 +399,7 @@ pub async fn forgot_password(
 
     let user = User::find()
         .filter(User::Column::Email.eq(&payload.email))
-        .one(&db)
-        .await?;
+        .one(&db)?;
 
     if let Some(user) = user {
         // Generate reset token
@@ -427,8 +412,7 @@ pub async fn forgot_password(
             created_at: Set(Utc::now()),
             ..Default::default()
         }
-        .insert(&db)
-        .await?;
+        .insert(&db)?;
 
         // Send email
         Mail::to(&user.email)
@@ -437,8 +421,7 @@ pub async fn forgot_password(
                 "user": &user,
                 "token": &token
             }))
-            .send()
-            .await?;
+            .send()?;
     }
 
     Ok(Response::json(json!({
@@ -454,9 +437,7 @@ pub async fn forgot_password(
 Handle file uploads with validation and storage.
 
 ```rust
-use rf_http::{Request, Response, Multipart};
-use rf_storage::Storage;
-use rf_validation::Validate;
+use rf::{Request, Response, Multipart, Storage, Validate};
 
 #[derive(Debug, Validate)]
 pub struct UploadRequest {
@@ -503,8 +484,7 @@ pub async fn upload_image(
 
                 // Store file
                 Storage::disk("s3")
-                    .put(&format!("uploads/{}", unique_name), data)
-                    .await?;
+                    .put(&format!("uploads/{}", unique_name), data)?;
 
                 file = Some(unique_name);
             }
@@ -523,12 +503,11 @@ pub async fn upload_image(
         ..Default::default()
     };
 
-    let image = image.insert(&db).await?;
+    let image = image.insert(&db)?;
 
     // Generate temporary URL
     let url = Storage::disk("s3")
-        .temporary_url(&file_path, 3600)
-        .await?;
+        .temporary_url(&file_path, 3600)?;
 
     Ok(Response::json(json!({
         "image": image,
@@ -544,8 +523,7 @@ pub async fn upload_image(
 WebSocket chat application with broadcasting.
 
 ```rust
-use rf_broadcast::{Broadcast, Channel};
-use rf_http::{WebSocket, Message};
+use rf::{Broadcast, Channel, WebSocket, Message};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -566,8 +544,7 @@ pub async fn ws_handler(
     // Join room
     let channel = format!("chat.{}", room_id);
     Broadcast::presence(&channel)
-        .join(auth.user_id())
-        .await?;
+        .join(auth.user_id())?;
 
     // Listen for messages
     let receiver_task = tokio::spawn(async move {
@@ -582,8 +559,7 @@ pub async fn ws_handler(
 
                 // Broadcast to room
                 Broadcast::channel(&channel)
-                    .send(&chat_msg)
-                    .await?;
+                    .send(&chat_msg)?;
 
                 // Save to database
                 ChatHistory::ActiveModel {
@@ -592,15 +568,14 @@ pub async fn ws_handler(
                     message: Set(chat_msg.message),
                     ..Default::default()
                 }
-                .insert(&db)
-                .await?;
+                .insert(&db)?;
             }
         }
         Ok::<_, Error>(())
     });
 
     // Send messages to client
-    let mut subscriber = Broadcast::subscribe(&channel).await?;
+    let mut subscriber = Broadcast::subscribe(&channel)?;
     let sender_task = tokio::spawn(async move {
         while let Ok(msg) = subscriber.recv().await {
             let text = serde_json::to_string(&msg)?;
@@ -613,8 +588,7 @@ pub async fn ws_handler(
 
     // Leave room
     Broadcast::presence(&channel)
-        .leave(auth.user_id())
-        .await?;
+        .leave(auth.user_id())?;
 
     Ok(())
 }
@@ -627,8 +601,7 @@ pub async fn ws_handler(
 Background job processing with email notifications.
 
 ```rust
-use rf_jobs::{Job, JobContext};
-use rf_mail::Mail;
+use rf::{Job, JobContext, Mail};
 use serde::{Serialize, Deserialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -643,21 +616,20 @@ impl Job for ProcessOrderJob {
 
         // Get order
         let order = Order::find_by_id(self.order_id)
-            .one(db)
-            .await?
+            .one(db)?
             .ok_or_else(|| Error::NotFound("Order not found".into()))?;
 
         // Process payment
         let payment_result = PaymentGateway::charge(
             order.amount,
             order.payment_method
-        ).await?;
+        )?;
 
         // Update order status
         let mut order: Order::ActiveModel = order.into();
         order.status = Set("paid".to_string());
         order.payment_id = Set(Some(payment_result.id));
-        let order = order.update(db).await?;
+        let order = order.update(db)?;
 
         // Update inventory
         for item in order.items {
@@ -667,8 +639,7 @@ impl Job for ProcessOrderJob {
                     Product::Column::Stock,
                     Expr::col(Product::Column::Stock).sub(item.quantity)
                 )
-                .exec(db)
-                .await?;
+                .exec(db)?;
         }
 
         // Send confirmation email
@@ -677,8 +648,7 @@ impl Job for ProcessOrderJob {
             .view("emails.order_confirmation", json!({
                 "order": &order
             }))
-            .send()
-            .await?;
+            .send()?;
 
         // Dispatch follow-up jobs
         Queue::later(
@@ -686,7 +656,7 @@ impl Job for ProcessOrderJob {
             SendFeedbackRequestJob {
                 order_id: order.id
             }
-        ).await?;
+        )?;
 
         Ok(())
     }
@@ -705,18 +675,18 @@ impl Job for ProcessOrderJob {
 }
 
 // Dispatch job
-pub async fn checkout(
+pub fn checkout(
     auth: AuthGuard,
     Json(payload): Json<CheckoutRequest>,
     db: Database,
 ) -> Result<Response, Error> {
     // Create order
-    let order = Order::create(auth.user_id(), payload).await?;
+    let order = Order::create(auth.user_id(), payload)?;
 
     // Queue processing
     Queue::push(ProcessOrderJob {
         order_id: order.id
-    }).await?;
+    })?;
 
     Ok(Response::json(order).status(201))
 }
@@ -729,7 +699,7 @@ pub async fn checkout(
 Mailable classes for reusable email templates.
 
 ```rust
-use rf_mail::{Mailable, Mail};
+use rf::{Mailable, Mail};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -768,14 +738,14 @@ impl Mailable for OrderConfirmation {
 }
 
 // Usage
-let order = Order::find_by_id(123).one(&db).await?.unwrap();
-let customer = User::find_by_id(order.user_id).one(&db).await?.unwrap();
+let order = Order::find_by_id(123).one(&db)?.unwrap();
+let customer = User::find_by_id(order.user_id).one(&db)?.unwrap();
 
 let email = OrderConfirmation { order, customer };
-email.send().await?;
+email.send()?;
 
 // Or queue it
-email.queue().await?;
+email.queue()?;
 ```
 
 ---
@@ -791,43 +761,42 @@ use std::time::Duration;
 pub struct PostRepository;
 
 impl PostRepository {
-    pub async fn find_by_id(id: i32, db: &Database) -> Result<Option<Post>> {
+    pub fn find_by_id(id: i32, db: &Database) -> Result<Option<Post>> {
         let cache_key = format!("post:{}", id);
 
         // Try cache first using Laravel-style facade
-        if let Some(post) = Cache::get::<Post>(&cache_key).await? {
+        if let Some(post) = Cache::get::<Post>(&cache_key)? {
             return Ok(Some(post));
         }
 
         // Query database
-        let post = Post::find_by_id(id).one(db).await?;
+        let post = Post::find_by_id(id).one(db)?;
 
         // Cache result with tags
         if let Some(ref post) = post {
-            let tagged = Cache::tags(&["posts"]).await;
-            tagged.set(&cache_key, post, Duration::from_secs(3600)).await?;
+            let tagged = Cache::tags(&["posts"]);
+            tagged.set(&cache_key, post, Duration::from_secs(3600))?;
         }
 
         Ok(post)
     }
 
-    pub async fn all_published(db: &Database) -> Result<Vec<Post>> {
+    pub fn all_published(db: &Database) -> Result<Vec<Post>> {
         // Use Cache::remember like Laravel
         Cache::remember("posts:published", Duration::from_secs(300), || async {
             Ok(Post::find()
                 .filter(Post::Column::Published.eq(true))
                 .order_by_desc(Post::Column::CreatedAt)
-                .all(db)
-                .await?)
-        }).await
+                .all(db))
+        })
     }
 
-    pub async fn update(id: i32, data: UpdatePost, db: &Database) -> Result<Post> {
+    pub fn update(id: i32, data: UpdatePost, db: &Database) -> Result<Post> {
         let post = /* update logic */;
 
         // Invalidate cache
-        Cache::forget(&format!("post:{}", id)).await?;
-        Cache::tags(&["posts"]).await.flush().await?;
+        Cache::forget(&format!("post:{}", id))?;
+        Cache::tags(&["posts"]).flush()?;
 
         Ok(post)
     }
@@ -841,7 +810,7 @@ impl PostRepository {
 Complete GraphQL API with queries, mutations, and subscriptions.
 
 ```rust
-use rf_graphql::{Schema, Object, Subscription, Context, ID};
+use rf::{Schema, Object, Subscription, Context, ID};
 use async_graphql::SimpleObject;
 
 #[derive(SimpleObject)]
@@ -858,13 +827,13 @@ struct Query;
 impl Query {
     async fn posts(&self, ctx: &Context<'_>) -> Result<Vec<Post>> {
         let db = ctx.data::<Database>()?;
-        Ok(Post::find().all(db).await?)
+        Ok(Post::find().all(db)?)
     }
 
     async fn post(&self, ctx: &Context<'_>, id: ID) -> Result<Option<Post>> {
         let db = ctx.data::<Database>()?;
         let id: i32 = id.parse()?;
-        Ok(Post::find_by_id(id).one(db).await?)
+        Ok(Post::find_by_id(id).one(db)?)
     }
 }
 
@@ -888,7 +857,7 @@ impl Mutation {
             ..Default::default()
         };
 
-        let post = post.insert(db).await?;
+        let post = post.insert(db)?;
 
         // Publish subscription event
         SimpleBroker::publish(PostCreated { post: post.clone() });
@@ -924,7 +893,7 @@ router.post("/graphql", async move |req: GraphQLRequest| {
 Comprehensive test examples.
 
 ```rust
-use rf_testing::{TestCase, DatabaseTestCase};
+use rf::{TestCase, DatabaseTestCase};
 
 #[tokio::test]
 async fn test_post_crud() {

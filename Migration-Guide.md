@@ -22,7 +22,7 @@ RustForge provides an elegant, expressive syntax for building web applications i
 RustForge bietet 3 Syntax-Optionen - von minimal bis Laravel-ähnlich:
 
 ```rust
-use rustforge::*;
+use rf::prelude::*;
 ```
 
 **Option 1: Ultra-Minimal (eine Zeile!)**
@@ -61,29 +61,28 @@ Alle drei Optionen generieren automatisch:
 Use the elegant query builder:
 
 ```rust
-#[auto_await]
-async fn examples() -> Result<()> {
+fn examples() -> Result<()> {
     // Find by ID
-    let user = User::find(1);
+    let user = User::find(1)?;
 
     // Filter records
     let admins = User::filter("role", "admin")
         .filter("active", true)
         .order_by("name", "asc")
         .limit(10)
-        .get();
+        .get()?;
 
     // Get all
-    let all_users = User::all();
+    let all_users = User::all()?;
 
     // First matching
-    let user = User::filter("email", "john@example.com").first();
+    let user = User::filter("email", "john@example.com").first()?;
 
     // Count
-    let total = User::count();
+    let total = User::count()?;
 
     // Check existence
-    let exists = User::filter("email", "test@example.com").exists();
+    let exists = User::filter("email", "test@example.com").exists()?;
 
     Ok(())
 }
@@ -92,55 +91,53 @@ async fn examples() -> Result<()> {
 ### Creating & Updating
 
 ```rust
-#[auto_await]
-async fn crud_examples() -> Result<()> {
+fn crud_examples() -> Result<()> {
     // Create
     let user = User::create(json!({
         "name": "John",
         "email": "john@example.com"
-    }));
+    }))?;
 
     // Update by ID
     User::update_by_id(1, json!({
         "name": "John Doe"
-    }));
+    }))?;
 
     // Delete
-    User::destroy(1);
+    User::destroy(1)?;
 
     // First or create
     let user = User::first_or_create(
         json!({"email": "john@example.com"}),
         json!({"name": "John", "email": "john@example.com"})
-    );
+    )?;
 
     // Update or create
     let user = User::update_or_create(
         json!({"email": "john@example.com"}),
         json!({"name": "John Updated"})
-    );
+    )?;
 
     Ok(())
 }
 ```
 
-### Auto-Await Macro
+### Synchronous API
 
-Use `#[auto_await]` to write cleaner code without explicit `.await`:
+RustForge now uses a synchronous API - no `.await` needed:
 
 ```rust
-// Without auto_await (verbose)
-async fn verbose() -> Result<()> {
+// Old async approach
+async fn old_style() -> Result<()> {
     let users = User::filter("active", true).get().await?;
     let cached = Cache::get("stats").await?;
     Ok(())
 }
 
-// With auto_await (clean)
-#[auto_await]
-async fn clean() -> Result<()> {
-    let users = User::filter("active", true).get();
-    let cached = Cache::get("stats");
+// New sync approach (clean)
+fn new_style() -> Result<()> {
+    let users = User::filter("active", true).get()?;
+    let cached = Cache::get("stats")?;
     Ok(())
 }
 ```
@@ -168,6 +165,9 @@ Route::prefix("/api/v1").group(|| {
 ### Controllers
 
 ```rust
+use rf::prelude::*;
+use serde::Deserialize;
+
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateUserRequest {
     #[validate(length(min = 3))]
@@ -177,20 +177,18 @@ pub struct CreateUserRequest {
     pub email: String,
 }
 
-#[auto_await]
-pub async fn index() -> Result<Response> {
-    let users = User::filter("active", true).get();
+pub fn index() -> Result<Response> {
+    let users = User::filter("active", true).get()?;
     Ok(Response::json(users))
 }
 
-#[auto_await]
-pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response> {
+pub fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response> {
     payload.validate()?;
 
     let user = User::create(json!({
         "name": payload.name,
         "email": payload.email
-    }));
+    }))?;
 
     Ok(Response::json(user).status(201))
 }
@@ -199,16 +197,17 @@ pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response> {
 ### Authentication
 
 ```rust
-#[auto_await]
-async fn auth_examples() -> Result<()> {
+use rf::prelude::*;
+
+fn auth_examples() -> Result<()> {
     // Login attempt
     Auth::attempt(json!({
         "email": "user@example.com",
         "password": "secret"
-    }));
+    }))?;
 
     // Get current user
-    let user = Auth::user::<User>();
+    let user = Auth::user::<User>()?;
 
     // Check authentication
     if Auth::check() {
@@ -221,13 +220,13 @@ async fn auth_examples() -> Result<()> {
     }
 
     // Get user ID
-    let id = Auth::id();
+    let id = Auth::id()?;
 
     // Login a user directly
-    Auth::login(user);
+    Auth::login(user)?;
 
     // Logout
-    Auth::logout();
+    Auth::logout()?;
 
     Ok(())
 }
@@ -236,35 +235,36 @@ async fn auth_examples() -> Result<()> {
 ### Caching
 
 ```rust
-#[auto_await]
-async fn cache_examples() -> Result<()> {
+use rf::prelude::*;
+
+fn cache_examples() -> Result<()> {
     // Store value (TTL in seconds)
-    Cache::put("key", "value", 3600);
+    Cache::put("key", "value", 3600)?;
 
     // Get value
-    let value: Option<String> = Cache::get("key");
+    let value: Option<String> = Cache::get("key")?;
 
     // Remember pattern
-    let users = Cache::remember("users", 3600, || async {
-        Ok(User::all().await?)
-    });
+    let users = Cache::remember("users", 3600, || {
+        User::all()
+    })?;
 
     // Check existence
-    if Cache::has("key") {
+    if Cache::has("key")? {
         println!("Key exists");
     }
 
     // Delete key
-    Cache::forget("key");
+    Cache::forget("key")?;
 
     // Store forever
-    Cache::forever("permanent_key", "value");
+    Cache::forever("permanent_key", "value")?;
 
     // Add only if not exists
-    Cache::add("new_key", "value", 60);
+    Cache::add("new_key", "value", 60)?;
 
     // Clear all cache
-    Cache::flush();
+    Cache::flush()?;
 
     Ok(())
 }
@@ -273,6 +273,9 @@ async fn cache_examples() -> Result<()> {
 ### Validation
 
 ```rust
+use rf::prelude::*;
+use serde::Deserialize;
+
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateUserRequest {
     #[validate(email, unique(table = "users", column = "email"))]
@@ -289,7 +292,7 @@ pub struct CreateUserRequest {
 }
 
 // Use in handler
-pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response> {
+pub fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response> {
     payload.validate()?;  // Returns error if validation fails
     // ... create user
 }
@@ -298,6 +301,8 @@ pub async fn store(Json(payload): Json<CreateUserRequest>) -> Result<Response> {
 ### Jobs & Queues
 
 ```rust
+use rf::prelude::*;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SendEmailJob {
@@ -308,12 +313,11 @@ pub struct SendEmailJob {
 #[async_trait]
 impl Job for SendEmailJob {
     async fn handle(&self, ctx: &JobContext) -> Result<(), Error> {
-        let user = User::find(self.user_id).await?;
+        let user = User::find(self.user_id)?;
 
         Mail::to(&user.email)
             .template(&self.template)
-            .send()
-            .await?;
+            .send()?;
 
         Ok(())
     }
@@ -323,7 +327,7 @@ impl Job for SendEmailJob {
 Queue::push(SendEmailJob {
     user_id: 1,
     template: "welcome".to_string()
-}).await?;
+})?;
 ```
 
 ### CLI Commands
@@ -398,39 +402,19 @@ $admins = User::where('role', 'admin')
 
 **RustForge:**
 ```rust
-use rustforge::*;
+use rf::prelude::*;
 
 Model!(User: name, email, hidden password);
 
-// Mit query! macro - `where` wie in Laravel!
-let users = query!(User::where("active", true).get()).await;
-let user = User::find(1).await;
-let admins = query! {
-    User::where("role", "admin")
-        .where("active", true)
-        .orderBy("name", "asc")
+// Sync API - no .await needed!
+fn queries() -> Result<()> {
+    let users = User::filter("active", true).get()?;
+    let user = User::find(1)?;
+    let admins = User::filter("role", "admin")
+        .filter("active", true)
+        .order_by("name", "asc")
         .limit(10)
-        .get()
-}.await;
-```
-
-**Mit `#[auto_await]` - kein `.await` nötig:**
-```rust
-use rustforge::*;
-
-Model!(User: name, email, hidden password);
-
-#[auto_await]
-async fn queries() -> Result<()> {
-    let users = query!(User::where("active", true).get());
-    let user = User::find(1);
-    let admins = query! {
-        User::where("role", "admin")
-            .where("active", true)
-            .orderBy("name", "asc")
-            .limit(10)
-            .get()
-    };
+        .get()?;
     Ok(())
 }
 ```
@@ -460,25 +444,26 @@ $user = User::firstOrCreate(
 
 **RustForge:**
 ```rust
-#[auto_await]
-async fn crud() -> Result<()> {
+use rf::prelude::*;
+
+fn crud() -> Result<()> {
     // Create
     let user = User::create(json!({
         "name": "John",
         "email": "john@example.com"
-    }));
+    }))?;
 
     // Update
-    User::updateById(1, json!({"name": "John Doe"}));
+    User::update_by_id(1, json!({"name": "John Doe"}))?;
 
     // Delete
-    User::destroy(1);
+    User::destroy(1)?;
 
     // First or create
-    let user = User::firstOrCreate(
+    let user = User::first_or_create(
         json!({"email": "john@example.com"}),
         json!({"name": "John"})
-    );
+    )?;
     Ok(())
 }
 ```
@@ -498,15 +483,16 @@ $users = Cache::remember('users', 3600, function () {
 
 **RustForge:**
 ```rust
-#[auto_await]
-async fn caching() -> Result<()> {
-    Cache::put("key", "value", 3600);
-    let value: Option<String> = Cache::get("key");
-    Cache::forget("key");
+use rf::prelude::*;
 
-    let users = Cache::remember("users", 3600, || async {
-        Ok(User::all().await?)
-    });
+fn caching() -> Result<()> {
+    Cache::put("key", "value", 3600)?;
+    let value: Option<String> = Cache::get("key")?;
+    Cache::forget("key")?;
+
+    let users = Cache::remember("users", 3600, || {
+        User::all()
+    })?;
     Ok(())
 }
 ```
@@ -526,14 +512,15 @@ if (Auth::check()) {
 
 **RustForge:**
 ```rust
-#[auto_await]
-async fn auth() -> Result<()> {
+use rf::prelude::*;
+
+fn auth() -> Result<()> {
     Auth::attempt(json!({
         "email": email,
         "password": password
-    }));
-    let user = Auth::user::<User>();
-    Auth::logout();
+    }))?;
+    let user = Auth::user::<User>()?;
+    Auth::logout()?;
 
     if Auth::check() {
         // User is logged in
@@ -548,7 +535,7 @@ async fn auth() -> Result<()> {
 - **Type safety**: Catch errors at compile time
 - **Memory safety**: No null pointer exceptions
 - **Same familiar API**: Easy transition from Laravel
-- **`#[auto_await]`**: Write code almost like PHP (no manual `.await`)
+- **Synchronous API**: Write code like PHP (no `.await` needed)
 
 ---
 
@@ -586,7 +573,7 @@ Route::prefix("/api").middleware(&["auth"]).group(|| {
     Route::get("/profile", get_profile);
 });
 
-app.serve(Route::router()).await?;
+app.serve(Route::router())?;
 ```
 
 ### Handlers
@@ -604,11 +591,11 @@ async fn create_user(
 
 **RustForge:**
 ```rust
-pub async fn create_user(
+pub fn create_user(
     Json(payload): Json<CreateUserRequest>,
     db: Database,
 ) -> Result<Response, Error> {
-    let user = User::create(payload).await?;
+    let user = User::create(payload)?;
     Ok(Response::json(user).status(201))
 }
 ```
@@ -678,11 +665,11 @@ fn rocket() -> _ {
 ```rust
 use rf::Route;
 
-async fn index() -> &'static str {
+fn index() -> &'static str {
     "Hello, world!"
 }
 
-async fn create_user(Json(user): Json<CreateUserRequest>) -> Result<Response> {
+fn create_user(Json(user): Json<CreateUserRequest>) -> Result<Response> {
     // ...
 }
 
@@ -691,7 +678,7 @@ async fn main() {
     Route::get("/", index);
     Route::post("/users", create_user);
 
-    app.serve(Route::router()).await?;
+    app.serve(Route::router())?;
 }
 ```
 
@@ -745,7 +732,7 @@ Route::use_middleware(middleware::auth());
 
 #### Package Names
 
-All packages have been renamed from `foundry-*` to `rf-*`:
+All packages have been consolidated into the `rf` crate:
 
 ```rust
 // Old (0.x)
@@ -753,10 +740,10 @@ use foundry_orm::prelude::*;
 use foundry_http::{Router, Request};
 use foundry_auth::JwtAuth;
 
-// New (1.0)
-use rf_orm::prelude::*;
-use rf_http::{Router, Request};
-use rf_auth::JwtAuth;
+// New (1.0+)
+use rf::prelude::*;
+use rf::{Router, Request};
+use rf::JwtAuth;
 ```
 
 #### Storage API
@@ -766,10 +753,11 @@ use rf_auth::JwtAuth;
 let disk = storage_manager.disk(Some("s3"))?;
 disk.put("file.txt", data).await?;
 
-// New (1.0)
+// New (1.0+) - Sync API
+use rf::Storage;
+
 Storage::disk("s3")
-    .put("file.txt", data)
-    .await?;
+    .put("file.txt", data)?;
 ```
 
 #### Queue API
@@ -778,29 +766,35 @@ Storage::disk("s3")
 // Old (0.x)
 use foundry_queue::Queue;
 
-// New (1.0)
-use rf_jobs::Job;
-use rf_queue::Queue;
+// New (1.0+)
+use rf::{Job, Queue};
 ```
 
-### Migration Steps for 1.0
+### Migration Steps for 1.0+
 
 1. **Update Dependencies**:
    ```toml
    # In Cargo.toml
-   rf-core = "1.0.0"  # was foundry-core
-   rf-orm = "1.0.0"   # was foundry-orm
+   rf = "1.0.0"  # Single unified crate
    ```
 
 2. **Update Imports**:
    ```bash
-   find . -name "*.rs" -exec sed -i 's/foundry_/rf_/g' {} +
+   # Replace all rf_* imports with rf
+   find . -name "*.rs" -exec sed -i 's/use rf_[^:]*::/use rf::/g' {} +
    ```
 
-3. **Update Storage Calls**:
-   Replace `disk(Some("name"))` with `disk("name")`
+3. **Remove .await calls**:
+   The API is now synchronous. Remove all `.await` calls from RustForge methods:
+   ```bash
+   # Example: Auth::login(user).await? -> Auth::login(user)?
+   # Example: Cache::get("key").await -> Cache::get("key")
+   ```
 
-4. **Test Everything**:
+4. **Remove async from handlers**:
+   Update function signatures from `async fn` to `fn` where appropriate
+
+5. **Test Everything**:
    ```bash
    cargo test
    cargo build
