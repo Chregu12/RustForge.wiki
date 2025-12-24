@@ -4,6 +4,7 @@ RustForge provides 100% Laravel 12 feature parity, bringing the elegant Laravel 
 
 ## Table of Contents
 
+- [Laravel Helper Macros (Phase 23)](#laravel-helper-macros-phase-23)
 - [ORM & Database](#orm--database)
 - [Authentication & Authorization](#authentication--authorization)
 - [HTTP & Routing](#http--routing)
@@ -23,6 +24,364 @@ RustForge provides 100% Laravel 12 feature parity, bringing the elegant Laravel 
 - [CLI Commands](#cli-commands)
 - [Service Container](#service-container)
 - [Testing](#testing)
+
+---
+
+## Laravel Helper Macros (Phase 23)
+
+Phase 23 introduces powerful Laravel-style helper macros that make RustForge development even more elegant and productive.
+
+### Features
+
+- **routes! macro**: Define routes without `||` syntax (German keyboard friendly)
+- **migration! macro**: Database migrations with clean DSL
+- **request! macro**: Form validation with automatic rules
+- **CRUD macros**: `update!`, `create!`, `find!`, `delete!` without json! or .await
+- **send_mail! macro**: Quick email sending
+- **dispatch! macro**: Event dispatching made simple
+- **job! macro**: Define background jobs with retries
+- **cache! macro**: Enhanced caching with remember pattern
+
+### routes! Macro
+
+Define routes without closure syntax, solving the German keyboard `||` problem:
+
+```rust
+use rf::routes;
+
+routes! {
+    // Simple routes
+    get "/posts" => post_controller::index,
+    post "/posts" => post_controller::store,
+    get "/posts/{id}" => post_controller::show,
+    put "/posts/{id}" => post_controller::update,
+    delete "/posts/{id}" => post_controller::destroy,
+
+    // With middleware
+    middleware ["auth"] {
+        get "/profile" => profile_controller::show,
+        put "/profile" => profile_controller::update,
+    }
+
+    // With prefix
+    prefix "/api/v1" {
+        get "/users" => api::users::index,
+        post "/users" => api::users::store,
+    }
+
+    // Combined
+    prefix "/admin" {
+        middleware ["auth", "admin"] {
+            get "/dashboard" => admin::dashboard,
+            get "/users" => admin::users::index,
+        }
+    }
+}
+```
+
+### migration! Macro
+
+Define database migrations with clean, Laravel-style DSL:
+
+```rust
+use rf::migration;
+
+migration! {
+    create_table users {
+        id: primary,
+        email: string unique,
+        name: string,
+        password: string,
+        age: integer nullable,
+        active: boolean default(true),
+        timestamps,
+    }
+}
+
+migration! {
+    create_table posts {
+        id: primary,
+        user_id: integer,
+        title: string,
+        content: text,
+        published: boolean default(false),
+        published_at: timestamp nullable,
+        timestamps,
+    }
+}
+```
+
+**Supported column types:**
+- `primary` - Auto-incrementing primary key
+- `string` - VARCHAR(255)
+- `text` - TEXT
+- `integer` - INTEGER
+- `bigint` - BIGINT
+- `float` - FLOAT
+- `decimal` - DECIMAL
+- `boolean` - BOOLEAN
+- `timestamp` - TIMESTAMP
+- `date` - DATE
+- `json` - JSON
+
+**Column modifiers:**
+- `nullable` - Allow NULL values
+- `unique` - Add unique constraint
+- `default(value)` - Set default value
+- `timestamps` - Add created_at and updated_at
+
+### request! Macro
+
+Define form validation requests with automatic validation:
+
+```rust
+use rf::request;
+
+request! {
+    CreateUser {
+        email: email,
+        name: length(3, 50),
+        password: length(8),
+        age: optional,
+    }
+}
+
+request! {
+    UpdatePost {
+        title: length(5, 200),
+        body: length(10),
+        published: optional,
+        tags: optional,
+    }
+}
+
+request! {
+    RegisterUser {
+        // Combine multiple rules
+        password: length(8) + uppercase + number,
+        confirm_password: confirmed,
+        terms: accepted,
+    }
+}
+```
+
+**Available validation rules:**
+- `email` - Valid email address
+- `length(min)` or `length(min, max)` - String length
+- `optional` - Field is optional
+- `confirmed` - Must match `field_confirmation`
+- `accepted` - Must be truthy (for terms acceptance)
+- `uppercase` - Must contain uppercase letter
+- `number` - Must contain number
+- `url` - Valid URL
+- `ip` - Valid IP address
+- `alpha` - Only alphabetic characters
+- `alphanumeric` - Only alphanumeric characters
+
+### CRUD Macros
+
+Simplified database operations without `json!` or `.await`:
+
+```rust
+use rf::{create, update, find, delete};
+
+// Create - no json! needed
+let user = create!(User,
+    name = "John Doe",
+    email = "john@example.com",
+    password = password_hash
+);
+
+let post = create!(Post,
+    user_id = user_id,
+    title = "My First Post",
+    content = "Post content here",
+    published = true
+);
+
+// Find by ID
+let user = find!(User, 1);
+let post = find!(Post, post_id);
+
+// Update - no json! needed
+update!(User, user_id,
+    name = "Jane Doe",
+    email = "jane@example.com"
+);
+
+update!(Post, post_id,
+    title = "Updated Title",
+    published = true
+);
+
+// Delete
+delete!(User, user_id);
+delete!(Post, post_id);
+```
+
+**Benefits:**
+- No need to wrap values in `json!(...)`
+- No manual `.await` calls in the macro
+- Clean, Laravel-like syntax
+- Type-safe field assignments
+
+### send_mail! Macro
+
+Quick email sending with Laravel-style syntax:
+
+```rust
+use rf::send_mail;
+
+// Simple email
+send_mail!(
+    to = "user@example.com",
+    subject = "Welcome!",
+    body = "Welcome to our app!"
+);
+
+// With template
+send_mail!(
+    to = "user@example.com",
+    subject = "Order Confirmation",
+    template = "emails.order",
+    data = json!({ "order_id": 123, "total": 99.99 })
+);
+
+// With attachment and queue
+send_mail!(
+    to = "user@example.com",
+    subject = "Invoice",
+    template = "emails.invoice",
+    data = json!({ "invoice_id": 456 }),
+    attach = "invoices/456.pdf",
+    queue = true
+);
+
+// Multiple recipients
+send_mail!(
+    to = ["user1@example.com", "user2@example.com"],
+    cc = "manager@example.com",
+    bcc = "admin@example.com",
+    subject = "Team Update",
+    body = "Important announcement..."
+);
+```
+
+### dispatch! Macro
+
+Dispatch events with clean syntax:
+
+```rust
+use rf::dispatch;
+
+// Dispatch with named fields
+dispatch!(user.registered, user_id = 1, email = "john@example.com");
+
+// Dispatch event struct
+dispatch!(UserRegistered {
+    user_id: 1,
+    email: "john@example.com".into()
+});
+
+// Delayed dispatch (in seconds)
+dispatch!(order.shipped, order_id = 123, delay = 3600);
+
+// With explicit delay method
+dispatch!(delay: 3600, OrderShipped { order_id: 123 });
+```
+
+### job! Macro
+
+Define background jobs with retry logic:
+
+```rust
+use rf::job;
+
+job! {
+    SendWelcomeEmail(user_id: i64, email: String) {
+        send_mail!(
+            to = &self.email,
+            subject = "Welcome!",
+            template = "emails.welcome",
+            data = json!({ "user_id": self.user_id })
+        )
+    }
+    tries = 3,
+    backoff = [60, 300, 900],
+}
+
+job! {
+    ProcessVideo(video_id: i64, resolution: String) {
+        let video = find!(Video, self.video_id)?;
+        video.process(&self.resolution).await?;
+        Ok(())
+    }
+    tries = 5,
+    timeout = 3600,
+}
+
+job! {
+    GenerateReport(report_id: i64) {
+        let report = find!(Report, self.report_id)?;
+        let data = report.generate_data().await?;
+        Storage::put(&format!("reports/{}.pdf", self.report_id), data)?;
+        Ok(())
+    }
+}
+```
+
+**Job options:**
+- `tries` - Number of retry attempts (default: 1)
+- `backoff` - Retry backoff in seconds (default: exponential)
+- `timeout` - Job timeout in seconds (default: 60)
+- `queue` - Queue name (default: "default")
+
+### cache! Macro (Enhanced)
+
+Laravel-style caching with remember pattern:
+
+```rust
+use rf::cache;
+
+// Get from cache
+let value = cache!("key");
+
+// Cache for duration (in seconds)
+cache!(put: "key", value, 3600);
+
+// Cache forever
+cache!(forever: "config", settings);
+
+// Remove from cache
+cache!(forget: "key");
+
+// Remember pattern (cache with fallback)
+let users = cache!(remember: "users:all", 3600, || {
+    DB::table("users").get()
+});
+
+// Remember forever
+let settings = cache!(remember_forever: "app:settings", || {
+    load_settings_from_db()
+});
+
+// Pull (get and delete)
+let temp_value = cache!(pull: "temp_key");
+
+// Add (only if doesn't exist)
+cache!(add: "unique_key", value, 3600);
+
+// Increment/decrement
+cache!(increment: "counter");
+cache!(decrement: "counter");
+cache!(increment: "score", 5);
+```
+
+**Remember pattern benefits:**
+- Automatic cache-aside pattern
+- Executes closure only on cache miss
+- Stores result in cache automatically
+- Clean, Laravel-like syntax
 
 ---
 

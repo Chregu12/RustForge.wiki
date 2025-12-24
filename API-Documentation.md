@@ -868,6 +868,454 @@ async fn test_user_creation() {
 
 ---
 
+## Laravel-Style Macros (Phase 21)
+
+RustForge includes powerful macros that provide Laravel-like syntax for common tasks.
+
+### routes! Macro
+
+Define routes without the pipe operator (German keyboard friendly).
+
+**Syntax:**
+```rust
+routes! {
+    METHOD "path" => handler_function,
+
+    middleware ["middleware1", "middleware2"] {
+        METHOD "path" => handler,
+    }
+
+    prefix "/prefix" {
+        METHOD "path" => handler,
+    }
+}
+```
+
+**Methods:** `get`, `post`, `put`, `patch`, `delete`, `options`, `any`
+
+**Example:**
+```rust
+use rf::prelude::*;
+
+routes! {
+    get "/posts" => post_controller::index,
+    post "/posts" => post_controller::store,
+    get "/posts/{id}" => post_controller::show,
+    put "/posts/{id}" => post_controller::update,
+    delete "/posts/{id}" => post_controller::destroy,
+
+    middleware ["auth"] {
+        get "/profile" => profile::show,
+        put "/profile" => profile::update,
+    }
+
+    prefix "/api/v1" {
+        get "/users" => api::users::index,
+        post "/users" => api::users::store,
+    }
+}
+```
+
+---
+
+### migration! Macro
+
+Create database migrations with Laravel-style DSL syntax.
+
+**Syntax:**
+```rust
+migration! {
+    create_table table_name {
+        column_name: type [modifiers] [= default_value],
+        ...
+    }
+}
+```
+
+**Column Types:**
+- `primary` - Auto-incrementing primary key
+- `string` - String/VARCHAR column
+- `integer` / `i32` / `i64` - Integer column
+- `bool` / `boolean` - Boolean column
+- `timestamps` - Creates created_at and updated_at columns
+
+**Modifiers:**
+- `unique` - Adds unique constraint (string only)
+- `nullable` - Allows NULL values
+- `= "default"` - Sets default value
+
+**Example:**
+```rust
+use rf::prelude::*;
+
+migration! {
+    create_table users {
+        id: primary,
+        email: string unique,
+        name: string,
+        password: string,
+        role: string = "user",
+        active: bool = true,
+        bio: string nullable,
+        timestamps,
+    }
+}
+
+migration! {
+    create_table posts {
+        id: primary,
+        user_id: integer,
+        title: string,
+        slug: string unique,
+        content: string,
+        published: bool = false,
+        view_count: integer = 0,
+        timestamps,
+    }
+}
+```
+
+---
+
+### request! Macro
+
+Define form request validation with Laravel-style syntax.
+
+**Syntax:**
+```rust
+request! {
+    RequestName {
+        field_name: rule1(params) + rule2 + rule3,
+        optional_field: rule | optional,
+    }
+}
+```
+
+**Validation Rules:**
+- `email` - Valid email format
+- `length(min)` - Minimum length
+- `length(min, max)` - Length between min and max
+- `range(min, max)` - Numeric range
+- `uppercase` - Must contain uppercase letter
+- `number` - Must contain number
+- `optional` - Field is optional
+
+**Example:**
+```rust
+use rf::prelude::*;
+
+request! {
+    CreateUser {
+        email: email,
+        name: length(3, 50),
+        password: length(8) + uppercase + number,
+        age: range(18, 120) | optional,
+    }
+}
+
+request! {
+    UpdatePost {
+        title: length(5, 200),
+        content: length(50),
+        category_id: range(1, 100),
+        published: optional,
+    }
+}
+
+// Usage in handler
+pub async fn store(Json(payload): Json<CreateUser>) -> Result<Response, Error> {
+    payload.validate()?;  // Returns Err if validation fails
+
+    // Create user...
+    Ok(Response::json(user))
+}
+```
+
+---
+
+### send_mail! Macro
+
+Send emails with Laravel-style syntax.
+
+**Syntax:**
+```rust
+send_mail!(
+    to = "email",
+    subject = "subject",
+    body = "body",              // Simple text body
+    template = "template.path", // Or use template
+    data = data_object,         // Template data
+    attach = "/path/to/file",   // Attachment
+    queue,                      // Queue instead of sending immediately
+);
+```
+
+**Options:**
+- `to` - Recipient email address (required)
+- `subject` - Email subject line (required)
+- `body` - Plain text email body
+- `template` - Template path (alternative to body)
+- `data` - Data passed to template
+- `attach` - File path to attach
+- `queue` - Queue the email instead of sending immediately
+
+**Example:**
+```rust
+use rf::prelude::*;
+
+// Simple email
+send_mail!(
+    to = "user@example.com",
+    subject = "Welcome!",
+    body = "Thanks for joining RustForge!"
+);
+
+// With template and data
+send_mail!(
+    to = &user.email,
+    subject = "Order Confirmation",
+    template = "emails.order",
+    data = json!({
+        "order_id": order.id,
+        "total": order.total,
+        "items": order.items
+    })
+);
+
+// With attachment and queue
+send_mail!(
+    to = "customer@example.com",
+    subject = "Your Invoice",
+    template = "emails.invoice",
+    data = invoice_data,
+    attach = "/tmp/invoice.pdf",
+    queue,
+);
+```
+
+---
+
+### dispatch! Macro
+
+Dispatch events to listeners with Laravel-style syntax.
+
+**Syntax:**
+```rust
+// Dispatch event struct
+dispatch!(EventStruct { field: value, ... });
+
+// Dispatch named event
+dispatch!(event.name, field = value, ...);
+
+// Delayed dispatch
+dispatch!(delay: seconds, EventStruct { ... });
+```
+
+**Example:**
+```rust
+use rf::prelude::*;
+
+// Dispatch with struct
+dispatch!(UserRegistered {
+    user_id: user.id,
+    email: user.email.clone(),
+    registered_at: Utc::now()
+});
+
+// Dispatch with named event
+dispatch!(order.shipped, order_id = 123, tracking_number = "ABC123");
+
+// Delayed dispatch (after 1 hour)
+dispatch!(delay: 3600, OrderReminder {
+    order_id: order.id,
+    customer_email: customer.email
+});
+
+// Event definition
+pub struct UserRegistered {
+    pub user_id: i64,
+    pub email: String,
+    pub registered_at: DateTime<Utc>,
+}
+
+// Event handler
+#[async_trait]
+impl EventHandler for SendWelcomeEmailListener {
+    async fn handle(&self, event: &UserRegistered) -> Result<(), Error> {
+        send_mail!(
+            to = &event.email,
+            subject = "Welcome!",
+            template = "emails.welcome",
+            queue
+        );
+        Ok(())
+    }
+}
+```
+
+---
+
+### job! Macro
+
+Define background jobs with automatic retry logic.
+
+**Syntax:**
+```rust
+job! {
+    JobName(field1: Type1, field2: Type2, ...) {
+        // Job implementation
+        // Access fields with self.field1, self.field2, etc.
+    }
+
+    retries = 3,           // Number of retry attempts
+    timeout = 300,         // Timeout in seconds
+    backoff = [60, 300],   // Backoff delays in seconds
+    queue = "queue-name",  // Queue name
+}
+```
+
+**Options:**
+- `retries` - Maximum retry attempts (default: 0)
+- `timeout` - Job timeout in seconds (default: unlimited)
+- `backoff` - Array of backoff delays between retries in seconds
+- `queue` - Queue name to use (default: "default")
+
+**Example:**
+```rust
+use rf::prelude::*;
+
+job! {
+    SendWelcomeEmail(user_id: i64, email: String, name: String) {
+        send_mail!(
+            to = &self.email,
+            subject = "Welcome to RustForge!",
+            template = "emails.welcome",
+            data = json!({
+                "name": &self.name,
+                "user_id": self.user_id
+            }),
+            queue,
+        );
+
+        Log::info(&format!("Sent welcome email to {}", &self.email));
+
+        Ok(())
+    }
+
+    retries = 3,
+    timeout = 60,
+    backoff = [30, 60, 120],
+    queue = "emails",
+}
+
+job! {
+    ProcessVideo(video_id: i64, resolution: String) {
+        let video = Video::find(self.video_id).await?;
+        video.process(&self.resolution).await?;
+
+        // Update database
+        update!(Video, self.video_id,
+            status = "processed",
+            processed_at = Utc::now()
+        );
+
+        Ok(())
+    }
+
+    queue = "video-processing",
+    retries = 5,
+    timeout = 3600,
+}
+
+// Dispatch jobs
+SendWelcomeEmail {
+    user_id: 1,
+    email: "user@example.com".into(),
+    name: "John Doe".into(),
+}
+.dispatch()?;
+
+ProcessVideo {
+    video_id: 42,
+    resolution: "1080p".into(),
+}
+.dispatch()?;
+```
+
+---
+
+### cache! Macro
+
+Cache operations with remember pattern support.
+
+**Syntax:**
+```rust
+// Get from cache
+cache!("key")
+cache!("key", default_value)
+
+// Put in cache
+cache!(put: "key", value, ttl_seconds)
+
+// Remember pattern
+cache!(remember: "key", Duration, || async { compute_value() })
+cache!(remember_forever: "key", || async { compute_value() })
+
+// Other operations
+cache!(forget: "key")
+cache!(has: "key")
+cache!(flush)
+cache!(forever: "key", value)
+```
+
+**Example:**
+```rust
+use rf::prelude::*;
+
+// Simple get with default
+let user = cache!("user:123", User::default());
+
+// Put with TTL (1 hour)
+cache!(put: "user:123", user_data, 3600);
+
+// Remember pattern - cache result of expensive operation
+let popular_posts = cache!(
+    remember: "posts:popular",
+    Duration::from_secs(300),
+    || async {
+        DB::table("posts")
+            .where("published", true)
+            .order_by_desc("views")
+            .limit(10)
+            .get()
+    }
+);
+
+// Remember forever
+let app_settings = cache!(
+    remember_forever: "app:settings",
+    || async {
+        DB::table("settings").get()
+    }
+);
+
+// Store forever (no expiration)
+cache!(forever: "permanent_config", config);
+
+// Forget (delete) cache entry
+cache!(forget: "user:123");
+
+// Check if cached
+if cache!(has: "user:123") {
+    println!("User data is cached");
+}
+
+// Flush all cache
+cache!(flush);
+```
+
+---
+
 ## Next Steps
 
 - **[Features](Features)** - Explore all features

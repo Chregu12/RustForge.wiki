@@ -984,4 +984,329 @@ async fn test_caching() {
 
 ---
 
+## Using New Macros (Phase 21)
+
+RustForge now includes powerful Laravel-style macros that simplify common tasks.
+
+### Routes Macro
+
+Define routes without the pipe operator (German keyboard friendly):
+
+```rust
+use rf::prelude::*;
+
+routes! {
+    get "/posts" => post_controller::index,
+    post "/posts" => post_controller::store,
+    get "/posts/{id}" => post_controller::show,
+    put "/posts/{id}" => post_controller::update,
+    delete "/posts/{id}" => post_controller::destroy,
+
+    middleware ["auth"] {
+        get "/profile" => profile_controller::show,
+        put "/profile" => profile_controller::update,
+    }
+
+    prefix "/api/v1" {
+        get "/users" => api::users::index,
+        post "/users" => api::users::store,
+    }
+}
+```
+
+### Migration Macro
+
+Create database migrations with clean DSL syntax:
+
+```rust
+use rf::prelude::*;
+
+migration! {
+    create_table users {
+        id: primary,
+        email: string unique,
+        name: string,
+        password: string,
+        role: string = "user",
+        active: bool = true,
+        timestamps,
+    }
+}
+
+migration! {
+    create_table posts {
+        id: primary,
+        user_id: integer,
+        title: string,
+        slug: string unique,
+        content: string,
+        published: bool = false,
+        view_count: integer = 0,
+        timestamps,
+    }
+}
+```
+
+### Job Macro with Email
+
+Define background jobs with automatic retry logic:
+
+```rust
+use rf::prelude::*;
+
+job! {
+    SendWelcomeEmail(user_id: i64, email: String, name: String) {
+        // Send welcome email
+        send_mail!(
+            to = &self.email,
+            subject = "Welcome to RustForge!",
+            template = "emails.welcome",
+            data = json!({
+                "name": &self.name,
+                "user_id": self.user_id
+            }),
+            queue,
+        );
+
+        // Log the action
+        Log::info(&format!("Sent welcome email to {}", &self.email));
+
+        Ok(())
+    }
+
+    retries = 3,
+    timeout = 60,
+    backoff = [30, 60, 120],
+    queue = "emails",
+}
+
+// Dispatch the job
+pub fn on_user_registered(user: &User) -> Result<(), Error> {
+    SendWelcomeEmail {
+        user_id: user.id,
+        email: user.email.clone(),
+        name: user.name.clone(),
+    }
+    .dispatch()?;
+
+    Ok(())
+}
+```
+
+### Sending Emails with send_mail!
+
+Quick email sending with clean syntax:
+
+```rust
+use rf::prelude::*;
+
+// Simple email
+send_mail!(
+    to = "user@example.com",
+    subject = "Welcome!",
+    body = "Thanks for joining RustForge!"
+);
+
+// With template and data
+send_mail!(
+    to = &user.email,
+    subject = "Order Confirmation",
+    template = "emails.order",
+    data = json!({
+        "order_id": order.id,
+        "total": order.total,
+        "items": order.items
+    })
+);
+
+// With attachment and queueing
+send_mail!(
+    to = "customer@example.com",
+    subject = "Your Invoice",
+    template = "emails.invoice",
+    data = invoice_data,
+    attach = "/tmp/invoice.pdf",
+    queue,
+);
+```
+
+### Dispatching Events
+
+Dispatch events to listeners:
+
+```rust
+use rf::prelude::*;
+
+// Dispatch with struct
+dispatch!(UserRegistered {
+    user_id: user.id,
+    email: user.email.clone(),
+    registered_at: Utc::now()
+});
+
+// Dispatch with named event
+dispatch!(order.shipped, order_id = 123, tracking_number = "ABC123");
+
+// Delayed dispatch
+dispatch!(delay: 3600, OrderReminder {
+    order_id: order.id,
+    customer_email: customer.email
+});
+
+// In event handler
+pub struct UserRegistered {
+    pub user_id: i64,
+    pub email: String,
+    pub registered_at: DateTime<Utc>,
+}
+
+#[async_trait]
+impl EventHandler for SendWelcomeEmailListener {
+    async fn handle(&self, event: &UserRegistered) -> Result<(), Error> {
+        send_mail!(
+            to = &event.email,
+            subject = "Welcome!",
+            template = "emails.welcome",
+            queue
+        );
+        Ok(())
+    }
+}
+```
+
+### Cache Remember Pattern
+
+Use the cache! macro with remember pattern:
+
+```rust
+use rf::prelude::*;
+
+// Simple get
+let value = cache!("user:123");
+
+// Put with TTL (seconds)
+cache!(put: "user:123", user_data, 3600);
+
+// Remember pattern - cache with closure
+let popular_posts = cache!(
+    remember: "posts:popular",
+    Duration::from_secs(300),
+    || async {
+        DB::table("posts")
+            .where("published", true)
+            .order_by_desc("views")
+            .limit(10)
+            .get()
+    }
+);
+
+// Remember forever
+let settings = cache!(
+    remember_forever: "app:settings",
+    || async {
+        load_settings_from_db()
+    }
+);
+
+// Forget cache
+cache!(forget: "user:123");
+
+// Check if exists
+if cache!(has: "user:123") {
+    println!("User data is cached");
+}
+```
+
+### Complete Example: Blog Post Creation
+
+Combining multiple macros:
+
+```rust
+use rf::prelude::*;
+
+// Define request validation
+request! {
+    CreatePost {
+        title: length(5, 200),
+        content: length(50),
+        category_id: range(1, 100),
+        tags: optional,
+        published: optional,
+    }
+}
+
+// Controller handler
+pub async fn store(
+    Json(payload): Json<CreatePost>
+) -> Result<Response, Error> {
+    // Validate request
+    payload.validate()?;
+
+    // Get authenticated user
+    let user_id = Auth::id()
+        .ok_or(Error::Unauthorized("Not logged in".into()))?;
+
+    // Create post
+    let slug = generate_slug(&payload.title);
+    let post = create!(
+        Post,
+        user_id = user_id,
+        title = payload.title.clone(),
+        slug = slug,
+        content = payload.content,
+        category_id = payload.category_id,
+        published = payload.published.unwrap_or(false)
+    );
+
+    // Clear cache
+    cache!(forget: "posts:recent");
+    Cache::tags(&["posts"]).flush()?;
+
+    // Dispatch event
+    dispatch!(PostCreated {
+        post_id: post.id,
+        author_id: user_id,
+        title: payload.title
+    });
+
+    // Queue notification job
+    if post.published {
+        NotifySubscribersJob {
+            post_id: post.id,
+        }
+        .dispatch()?;
+    }
+
+    Ok(Response::json(post).status(201))
+}
+
+// Background job
+job! {
+    NotifySubscribersJob(post_id: i64) {
+        let post = find!(Post, self.post_id);
+        let subscribers = DB::table("subscriptions")
+            .where("active", true)
+            .get()?;
+
+        for subscriber in subscribers {
+            send_mail!(
+                to = subscriber.email,
+                subject = "New Post Published!",
+                template = "emails.new_post",
+                data = json!({ "post": &post }),
+                queue
+            );
+        }
+
+        Ok(())
+    }
+
+    retries = 3,
+    timeout = 300,
+    queue = "notifications",
+}
+```
+
+---
+
 *More examples coming soon! Contribute on [GitHub](https://github.com/Chregu12/RustForge).*

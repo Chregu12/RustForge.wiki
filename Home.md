@@ -52,6 +52,7 @@ Route::post("/users", |req| {
 - **[Examples](Examples)** - Learn by example
 - **[Migration Guide](Migration-Guide)** - Migrate from other frameworks
 - **[Phase 22: New Packages](Phase-22-New-Packages)** - Pest, Cashier, MCP, Nightwatch
+- **[Phase 23: Laravel Helper Macros](Phase-23-Macros)** - routes!, migration!, request!, send_mail!, dispatch!, job!
 
 ## Key Features
 

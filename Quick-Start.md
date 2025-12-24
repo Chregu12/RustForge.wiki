@@ -542,6 +542,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+### Alternative: Using the routes! Macro (Phase 23)
+
+For a cleaner, more Laravel-like syntax without closures, you can use the new `routes!` macro:
+
+```rust
+use rf::{routes, middleware};
+
+// Define all routes without || syntax
+routes! {
+    // Public routes
+    post "/auth/register" => auth_controller::register,
+    post "/auth/login" => auth_controller::login,
+    get "/posts" => post_controller::index,
+    get "/posts/{id}" => post_controller::show,
+
+    // Protected routes with middleware
+    middleware ["auth"] {
+        post "/auth/logout" => auth_controller::logout,
+        get "/auth/me" => auth_controller::me,
+        post "/posts" => post_controller::store,
+        put "/posts/{id}" => post_controller::update,
+        delete "/posts/{id}" => post_controller::destroy,
+    }
+}
+```
+
+This macro eliminates the need for pipe characters (||), making it easier for German keyboards and providing a cleaner, more Laravel-like routing syntax.
+
 ## Step 8: Run Your Application
 
 ```bash
@@ -636,6 +664,115 @@ curl -X PUT http://localhost:8000/posts/1 \
 ```bash
 curl -X DELETE http://localhost:8000/posts/1 \
   -H "Authorization: Bearer $TOKEN"
+```
+
+## Bonus: Phase 23 Laravel Helper Macros
+
+RustForge now includes powerful Laravel-style helper macros that make your code even cleaner:
+
+### CRUD Macros (No json! or .await needed)
+
+```rust
+use rf::{create, update, find, delete};
+
+// Create a new record
+let user = create!(User,
+    name = "John Doe",
+    email = "john@example.com",
+    password = password_hash
+);
+
+// Find by ID
+let user = find!(User, 1);
+
+// Update a record
+update!(User, user_id,
+    name = "Jane Doe",
+    email = "jane@example.com"
+);
+
+// Delete a record
+delete!(User, user_id);
+```
+
+### Migration Macro
+
+```rust
+use rf::migration;
+
+migration! {
+    create_table posts {
+        id: primary,
+        user_id: integer,
+        title: string,
+        content: text,
+        published: boolean default(false),
+        timestamps,
+    }
+}
+```
+
+### Request Validation Macro
+
+```rust
+use rf::request;
+
+request! {
+    CreateUser {
+        email: email,
+        name: length(3, 50),
+        password: length(8),
+        age: optional,
+    }
+}
+```
+
+### Mail, Events, and Jobs
+
+```rust
+use rf::{send_mail, dispatch, job};
+
+// Send email
+send_mail!(
+    to = "user@example.com",
+    subject = "Welcome!",
+    body = "Welcome to our app!"
+);
+
+// Dispatch event
+dispatch!(user.registered, user_id = 1, email = "user@example.com");
+
+// Define background job
+job! {
+    SendWelcomeEmail(user_id: i64, email: String) {
+        send_mail!(
+            to = &self.email,
+            subject = "Welcome!",
+            template = "emails.welcome",
+            data = json!({ "user_id": self.user_id })
+        )
+    }
+    tries = 3,
+    backoff = [60, 300, 900],
+}
+```
+
+### Enhanced Cache with Remember Pattern
+
+```rust
+use rf::cache;
+
+// Cache with remember pattern
+let users = cache!(remember: "users:all", 3600, || {
+    DB::table("users").get()
+});
+
+// Cache forever
+cache!(forever: "config", settings);
+
+// Simple get/put
+let value = cache!("key");
+cache!(put: "key", value, 3600);
 ```
 
 ## Next Steps
