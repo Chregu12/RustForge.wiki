@@ -46,6 +46,7 @@ Route::post("/users", |req| {
 - **[Installation Guide](Installation)** - Get started with RustForge
 - **[Quick Start](Quick-Start)** - Build your first application
 - **[Laravel Syntax](Laravel-Syntax)** - Use familiar Laravel syntax!
+- **[Tinker REPL](Tinker)** - Interactive database shell
 - **[Features](Features)** - Explore what RustForge offers
 - **[API Documentation](API-Documentation)** - Detailed API reference
 - **[Examples](Examples)** - Learn by example
@@ -83,6 +84,7 @@ Route::post("/users", |req| {
 ### Monitoring & Debugging
 - **rf-horizon**: Queue monitoring dashboard
 - **rf-telescope**: Debug and profiling assistant
+- **rf-tinker**: Interactive REPL for database exploration
 - Real-time metrics and insights
 
 ### Caching & Performance
@@ -122,6 +124,7 @@ rf-passport/      # OAuth2 server
 rf-nova/          # Admin panel
 rf-horizon/       # Queue monitoring
 rf-telescope/     # Debug assistant
+rf-tinker/        # Interactive REPL
 rf-validation/    # Input validation
 rf-cache/         # Caching layer
 rf-queue/         # Job queue system
@@ -152,19 +155,22 @@ Ready to build something amazing? Start with our [Installation Guide](Installati
 
 ## Version Information
 
-- **Current Version**: 1.0.1
-- **Last Updated**: November 30, 2025
+- **Current Version**: 1.0.2
+- **Last Updated**: December 24, 2025
 - **Status**: Production Ready
 - **Rust Edition**: 2021
 
-## Recent Updates (v1.0.1)
+## Recent Updates (v1.0.2)
 
+- Added **rf-tinker** - Laravel Tinker-style interactive REPL
+- Merged all facade crates into their main crates (cleaner imports)
+- Added **rf-dusk**, **rf-echo**, **rf-envoy**, **rf-sail**, **rf-spark** (Phase 21)
+
+### v1.0.1
 - Added **rf-nova** - Laravel Nova-style admin panel
 - Added **rf-passport** - Full OAuth2 server implementation
 - Added **rf-sanctum** - API token authentication
-- Added **rf-passport-facade** and **rf-sanctum-facade**
 - Enhanced **rf-horizon** with worker management and websocket support
-- Cleaned up codebase - removed deprecated tests and examples
 - Improved build stability
 
 ## Credits

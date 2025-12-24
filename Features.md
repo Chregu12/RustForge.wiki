@@ -19,6 +19,7 @@ RustForge provides 100% Laravel 12 feature parity, bringing the elegant Laravel 
 - [GraphQL](#graphql)
 - [Health Checks](#health-checks)
 - [Audit Logging](#audit-logging)
+- [Tinker REPL](#tinker-repl)
 - [CLI Commands](#cli-commands)
 - [Service Container](#service-container)
 - [Testing](#testing)
@@ -873,6 +874,75 @@ let logs = AuditLog::for_user(user_id)
     .event_type("payment.processed")
     .get()?;
 ```
+
+---
+
+## Tinker REPL
+
+Interactive shell for exploring your application and database.
+
+### Features
+
+- **Interactive REPL**: Full readline support with history
+- **Database Queries**: Execute SQL and DB facade calls
+- **Syntax Highlighting**: Colored SQL and facade syntax
+- **Tab Completion**: Auto-complete commands and keywords
+- **Meta Commands**: Built-in commands for database exploration
+- **Query Builder**: Parse Laravel-style `DB::table()` syntax
+
+### Example
+
+```bash
+# Start Tinker
+forge tinker --database=sqlite://app.db
+```
+
+```
+╔═══════════════════════════════════════════╗
+║     RustForge Tinker - Interactive REPL   ║
+╚═══════════════════════════════════════════╝
+
+Tinker> .tables
+
+Tables:
+  - users
+  - posts
+  - comments
+
+Tinker> DB::table("users").where("active", true).limit(5).get()
+
+  5 row(s) returned.
+
+Tinker> SELECT * FROM users WHERE id = 1
+
+  1 row(s) returned.
+
+Tinker> .schema users
+
+Schema for users
+
+  Column               Type            Nullable   Default
+  ------------------------------------------------------------
+  id                   integer         NO         -
+  name                 text            NO         -
+  email                text            NO         -
+
+Tinker> .exit
+Goodbye!
+```
+
+### Available Commands
+
+| Command | Description |
+|---------|-------------|
+| `.help` | Show available commands |
+| `.tables` | List all database tables |
+| `.schema <table>` | Show table structure |
+| `.databases` | List databases |
+| `.clear` | Clear screen |
+| `.exit` | Exit Tinker |
+
+**[Full Tinker Documentation](Tinker)**
 
 ---
 
