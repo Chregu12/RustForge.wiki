@@ -51,6 +51,7 @@ Route::post("/users", |req| {
 - **[API Documentation](API-Documentation)** - Detailed API reference
 - **[Examples](Examples)** - Learn by example
 - **[Migration Guide](Migration-Guide)** - Migrate from other frameworks
+- **[Phase 22: New Packages](Phase-22-New-Packages)** - Pest, Cashier, MCP, Nightwatch
 
 ## Key Features
 
@@ -99,6 +100,16 @@ Route::post("/users", |req| {
 - Job retry and failure handling
 - Scheduled tasks
 
+### Testing & Quality
+- **rf-pest**: Expressive testing framework (Laravel Pest port)
+- **rf-testing**: Test utilities and assertions
+
+### Payments & Billing
+- **rf-cashier**: Stripe billing integration (Laravel Cashier port)
+
+### AI Integration
+- **rf-mcp**: Model Context Protocol for AI assistants
+
 ### Additional Features
 - Event system with listeners
 - Mail system with templates
@@ -106,7 +117,7 @@ Route::post("/users", |req| {
 - Broadcasting (WebSockets)
 - GraphQL support
 - Internationalization (i18n)
-- Health checks and monitoring
+- **rf-nightwatch**: Health checks and monitoring
 - Audit logging
 
 ## Architecture
@@ -132,7 +143,11 @@ rf-jobs/          # Background jobs
 rf-mail/          # Email system
 rf-storage/       # File storage
 rf-broadcast/     # WebSocket broadcasting
-...               # 90+ total packages
+rf-pest/          # Testing framework
+rf-cashier/       # Stripe billing
+rf-mcp/           # AI integration
+rf-nightwatch/    # Monitoring & health
+...               # 95+ total packages
 ```
 
 ## System Requirements
@@ -155,12 +170,20 @@ Ready to build something amazing? Start with our [Installation Guide](Installati
 
 ## Version Information
 
-- **Current Version**: 1.0.2
+- **Current Version**: 1.0.3
 - **Last Updated**: December 24, 2025
 - **Status**: Production Ready
 - **Rust Edition**: 2021
 
-## Recent Updates (v1.0.2)
+## Recent Updates (v1.0.3) - Phase 22
+
+- Added **rf-pest** - Laravel Pest-style testing framework
+- Added **rf-cashier** - Stripe billing integration (Laravel Cashier port)
+- Added **rf-mcp** - Model Context Protocol for AI integration
+- Added **rf-nightwatch** - Application monitoring & health checks
+- Updated **rf** crate with all new exports
+
+### v1.0.2
 
 - Added **rf-tinker** - Laravel Tinker-style interactive REPL
 - Merged all facade crates into their main crates (cleaner imports)
