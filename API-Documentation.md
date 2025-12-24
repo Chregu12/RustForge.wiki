@@ -91,7 +91,45 @@ let user_with_posts = User::find_by_id(1)
     .all(&db)?;
 ```
 
-#### Creating & Updating
+#### Creating & Updating (Laravel-Style CRUD Macros)
+
+**New in v1.0.3**: Use CRUD macros - no `json!()`, no `.await`!
+
+```rust
+use rf::prelude::*;
+
+// ✅ CLEANEST: CRUD Macros (no json!, no .await!)
+update!(User, 1, name = "John Doe");
+create!(User, name = "John", email = "john@example.com");
+let user = find!(User, 1);
+delete!(User, 1);
+
+// Also works: Struct-based (type-safe!)
+#[derive(Serialize)]
+struct NewUser { name: String, email: String }
+
+User::create(NewUser {
+    name: "John".into(),
+    email: "john@example.com".into(),
+}).await?;
+
+// Also works: json! macro (backward compatible)
+User::create(serde_json::json!({
+    "name": "John",
+    "email": "john@example.com"
+})).await?;
+```
+
+**Available CRUD Macros:**
+
+| Macro | Syntax | Equivalent |
+|-------|--------|------------|
+| `update!` | `update!(Model, id, field = value)` | `Model::update_by_id(id, json!({...})).await` |
+| `create!` | `create!(Model, field = value)` | `Model::create(json!({...})).await` |
+| `find!` | `find!(Model, id)` | `Model::find(id).await` |
+| `delete!` | `delete!(Model, id)` | `Model::destroy(id).await` |
+
+#### SeaORM-Style (Alternative)
 
 ```rust
 // Create

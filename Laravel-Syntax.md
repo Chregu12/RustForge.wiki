@@ -127,7 +127,70 @@ Route::redirect("/old", "/new");
 Route::view("/about", "about");
 ```
 
-### 5. Global Helper Functions
+### 5. Eloquent-Style ORM (CRUD Macros)
+
+**New in v1.0.3**: Use simple macros for CRUD operations - no `json!()`, no `.await`!
+
+```rust
+use rf::prelude::*;
+
+// Define a model
+struct User;
+impl Model for User {
+    const TABLE: &'static str = "users";
+}
+
+async fn examples() {
+    // ✅ CLEANEST: Macro syntax (no json!, no .await visible!)
+    update!(User, 1, name = "John Doe");
+    create!(User, name = "John", email = "john@example.com");
+    let user = find!(User, 1);
+    delete!(User, 1);
+
+    // Also works: Method syntax with structs
+    #[derive(Serialize)]
+    struct NewUser { name: String, email: String }
+
+    User::create(NewUser {
+        name: "John".into(),
+        email: "john@example.com".into(),
+    }).await?;
+
+    // Also works: json! macro (backward compatible)
+    User::create(serde_json::json!({
+        "name": "John",
+        "email": "john@example.com"
+    })).await?;
+
+    // Query with filter (no r# prefix needed!)
+    let user = User::filter("email", "john@example.com").first().await?;
+
+    // More query examples
+    let admins = User::filter("role", "admin")
+        .filter("active", true)
+        .order_by("name", "asc")
+        .limit(10)
+        .get().await?;
+}
+```
+
+**Available CRUD Macros:**
+
+| Macro | Syntax | Equivalent |
+|-------|--------|------------|
+| `update!` | `update!(Model, id, field = value)` | `Model::update_by_id(id, json!({...})).await` |
+| `create!` | `create!(Model, field = value)` | `Model::create(json!({...})).await` |
+| `find!` | `find!(Model, id)` | `Model::find(id).await` |
+| `delete!` | `delete!(Model, id)` | `Model::destroy(id).await` |
+
+**Benefits:**
+- **Cleanest syntax** - Just like Laravel PHP!
+- **No json! macro** - Fields use `=` syntax
+- **No .await** - Handled automatically by macro
+- **Type safety** - Compiler still catches errors
+- **Backward compatible** - Old methods still work
+
+### 6. Global Helper Functions
 
 ```rust
 use rf::{redirect, back, event, __};
@@ -417,11 +480,137 @@ All Laravel-style syntax features are **zero-cost abstractions**:
 - 🚧 Response types
 - 🚧 Controller macro
 
-### Phase 3: Full Parity 📋 (Planned)
-- 📋 Eloquent-style queries with auto-await
-- 📋 Blade-like templates
-- 📋 Form requests
-- 📋 Resource controllers
+### Phase 3: Laravel Helper Macros ✅ (Complete - v1.0.4)
+
+**New syntax simplifications that solve common developer pain points!**
+
+#### `routes!` Macro (Solves German Keyboard `||` Problem!)
+```rust
+use rf::routes;
+
+routes! {
+    get "/posts" => post_controller::index,
+    post "/posts" => post_controller::store,
+
+    middleware ["auth"] {
+        get "/profile" => profile_controller::show,
+        put "/profile" => profile_controller::update,
+    }
+
+    prefix "/api/v1" {
+        get "/users" => api::users::index,
+        post "/users" => api::users::store,
+    }
+}
+```
+
+#### `migration!` Macro (50+ Lines → Few Lines!)
+```rust
+use rf::migration;
+
+migration! {
+    create_users_table {
+        id: bigint primary autoincrement,
+        email: string(255) unique,
+        name: string(100) not_null,
+        password: string(255),
+        created_at: timestamp default_now,
+        updated_at: timestamp nullable,
+    }
+}
+
+migration! {
+    add_role_to_users {
+        add role: string(50) default "user",
+        add is_admin: boolean default false,
+        drop temporary_field,
+    }
+}
+```
+
+#### `request!` Macro (Form Validation)
+```rust
+use rf::request;
+
+request! {
+    CreateUser {
+        email: email,
+        name: length(3, 50),
+        password: length(8) + uppercase + number,
+        age: range(18, 120) | optional,
+    }
+}
+
+// Usage:
+let request = CreateUser { ... };
+request.validate()?;
+```
+
+#### `send_mail!` Macro
+```rust
+use rf::send_mail;
+
+// Simple email
+send_mail!(to = "user@example.com", subject = "Welcome!", body = "Hello!");
+
+// With template and queue
+send_mail!(
+    to = "user@example.com",
+    subject = "Order Confirmation",
+    template = "emails.order",
+    data = order_data,
+    queue,
+);
+```
+
+#### `dispatch!` Macro (Event Dispatching)
+```rust
+use rf::dispatch;
+
+// Named event with fields
+dispatch!(user.registered, user_id = 1, email = "john@example.com");
+
+// Delayed dispatch
+dispatch!(order.shipped, order_id = 123, delay = 3600);
+```
+
+#### `job!` Macro (Background Jobs)
+```rust
+use rf::job;
+
+job! {
+    SendWelcomeEmail(to: String, name: String) {
+        Mail::to(&self.to)
+            .subject("Welcome!")
+            .body(&format!("Hello {}!", self.name))
+            .send()
+            .await
+    }
+
+    retries = 3,
+    timeout = 300,
+}
+
+// Dispatch the job:
+SendWelcomeEmail::new("user@example.com".into(), "John".into())
+    .dispatch()
+    .await?;
+```
+
+#### Enhanced `cache!` Macro (Remember Pattern)
+```rust
+use rf::cache;
+
+// Remember pattern - cache result of closure
+let users = cache!(remember: "users", 3600, || User::all());
+
+// Remember forever
+let config = cache!(remember_forever: "app_config", || load_config());
+```
+
+### Phase 4: Full Parity 📋 (Planned)
+- 📋 Advanced Blade-like templates
+- 📋 Resource controllers with scaffold
 
 ---
 
@@ -489,4 +678,4 @@ Want to help complete the Laravel syntax implementation? See:
 
 ---
 
-*Last updated: November 24, 2025*
+*Last updated: December 24, 2025*

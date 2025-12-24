@@ -170,17 +170,30 @@ Ready to build something amazing? Start with our [Installation Guide](Installati
 
 ## Version Information
 
-- **Current Version**: 1.0.3
+- **Current Version**: 1.0.4
 - **Last Updated**: December 24, 2025
 - **Status**: Production Ready
 - **Rust Edition**: 2021
 
-## Recent Updates (v1.0.3) - Phase 22
+## Recent Updates (v1.0.4) - Phase 23
+
+**Laravel Helper Macros** - Simplify syntax even further!
+- **`routes!`** - Define routes without `||` (German keyboard friendly!)
+- **`migration!`** - Database migrations in few lines instead of 50+
+- **`request!`** - Form validation with clean syntax
+- **`send_mail!`** - Email sending without boilerplate
+- **`dispatch!`** - Event dispatching simplified
+- **`job!`** - Background job definition in declarative style
+- **`cache!` remember pattern** - Lazy caching with closures
+
+### v1.0.3 - Phase 22
 
 - Added **rf-pest** - Laravel Pest-style testing framework
 - Added **rf-cashier** - Stripe billing integration (Laravel Cashier port)
 - Added **rf-mcp** - Model Context Protocol for AI integration
 - Added **rf-nightwatch** - Application monitoring & health checks
+- **CRUD Macros** - `update!`, `create!`, `find!`, `delete!` (no `json!` or `.await` needed!)
+- **Struct-based ORM API** - Use structs instead of `json!()` for create/update operations
 - Updated **rf** crate with all new exports
 
 ### v1.0.2
