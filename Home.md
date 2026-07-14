@@ -1,219 +1,172 @@
-# Welcome to RustForge
+# RustForge
 
-![RustForge Logo](https://img.shields.io/badge/RustForge-v1.0.1-blue)
-[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-green)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.75%2B-orange)](https://www.rust-lang.org/)
+[![Crates.io](https://img.shields.io/badge/crates.io-rustforge-blue)](https://crates.io/crates/rustforge)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-green)](https://github.com/Chregu12/RustForge/blob/main/LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.82%2B-orange)](https://www.rust-lang.org/)
 
-**RustForge** is a production-ready web application framework for Rust, inspired by Laravel. It provides a complete, batteries-included development experience with 100% Laravel 12 feature parity.
+**RustForge** is a Laravel-style application framework for Rust. Its identity is the **Laravel-DX layer**: terse handlers, an `Model!` / `validate!` macro DSL, global facades (`Auth`, `Cache`, `Mail`, `Storage`, `Queue`, `Event`), and request helpers that let you write application code in less total code than the explicit equivalent. Underneath sits a fully **explicit Rust-native core** you can always drop to for compile-time strictness — see [docs/API_PHILOSOPHY.md](../../API_PHILOSOPHY.md).
 
-## What is RustForge?
+The v1 stable surface is formed by **34 crates** and is defined precisely in [docs/STABLE_CORE.md](../../STABLE_CORE.md). An additional 76 beta crates and 8 experimental crates exist in the workspace; their maturity is documented in [docs/TIERS.md](../../TIERS.md).
 
-RustForge brings the elegant developer experience of Laravel to the Rust ecosystem. Whether you're building APIs, web services, or full-stack applications, RustForge provides all the tools you need:
-
-- **Elegant Syntax**: Write expressive, readable code
-- **Complete Tooling**: 50+ CLI commands for rapid development
-- **Battle-Tested**: Production-ready with comprehensive test coverage
-- **Performant**: Built on Rust's zero-cost abstractions
-- **Type-Safe**: Compile-time guarantees for reliability
-
-## Laravel-Style Syntax
-
-RustForge now supports **Laravel-identical syntax** for a familiar developer experience:
-
-```rust
-use rf::{Route, Hash, rules};
-
-// Laravel-style routes
-Route::post("/users", |req| {
-    // Validate with pipes
-    req.validate(rules! {
-        email: required | email,
-        password: required | min(8),
-    });
-
-    // Hash passwords
-    let hash = Hash::make(&req.password);
-
-    // Create user
-    User::create(data)
-});
-```
-
-**[Learn more about Laravel Syntax](Laravel-Syntax)**
-
-## Quick Links
-
-- **[Installation Guide](Installation)** - Get started with RustForge
-- **[Quick Start](Quick-Start)** - Build your first application
-- **[Laravel Syntax](Laravel-Syntax)** - Use familiar Laravel syntax!
-- **[Tinker REPL](Tinker)** - Interactive database shell
-- **[Features](Features)** - Explore what RustForge offers
-- **[API Documentation](API-Documentation)** - Detailed API reference
-- **[Examples](Examples)** - Learn by example
-- **[Migration Guide](Migration-Guide)** - Migrate from other frameworks
-- **[Phase 22: New Packages](Phase-22-New-Packages)** - Pest, Cashier, MCP, Nightwatch
-- **[Phase 23: Laravel Helper Macros](Phase-23-Macros)** - routes!, migration!, request!, send_mail!, dispatch!, job!
-
-## Key Features
-
-### ORM & Database
-- Eloquent-style ORM with relationships
-- Query builder with type-safe queries
-- Database migrations and seeders
-- Multiple database support (PostgreSQL, MySQL, SQLite)
-
-### Authentication & Security
-- **rf-sanctum**: API token authentication (Laravel Sanctum port)
-- **rf-passport**: Full OAuth2 server implementation (Laravel Passport port)
-- JWT and session-based auth
-- Password hashing and validation
-- CSRF protection
-- Rate limiting
-
-### Admin Panel
-- **rf-nova**: Laravel Nova-style admin panel
-- Resource management with CRUD operations
-- Metrics and dashboards
-- Custom actions and filters
-
-### HTTP & Routing
-- Expressive routing system
-- Middleware support
-- Request validation
-- Response formatting (JSON, XML, HTML)
-- RESTful resource controllers
-
-### Monitoring & Debugging
-- **rf-horizon**: Queue monitoring dashboard
-- **rf-telescope**: Debug and profiling assistant
-- **rf-tinker**: Interactive REPL for database exploration
-- Real-time metrics and insights
-
-### Caching & Performance
-- Multiple cache drivers (Redis, Memcached, File)
-- Query result caching
-- Cache tagging and expiration
-- Performance optimizations
-
-### Queue & Jobs
-- Background job processing
-- Multiple queue drivers
-- Job retry and failure handling
-- Scheduled tasks
-
-### Testing & Quality
-- **rf-pest**: Expressive testing framework (Laravel Pest port)
-- **rf-testing**: Test utilities and assertions
-
-### Payments & Billing
-- **rf-cashier**: Stripe billing integration (Laravel Cashier port)
-
-### AI Integration
-- **rf-mcp**: Model Context Protocol for AI assistants
-
-### Additional Features
-- Event system with listeners
-- Mail system with templates
-- File storage (Local, S3)
-- Broadcasting (WebSockets)
-- GraphQL support
-- Internationalization (i18n)
-- **rf-nightwatch**: Health checks and monitoring
-- Audit logging
-
-## Architecture
-
-RustForge follows a modular architecture with clear separation of concerns:
-
-```
-rf-core/          # Core framework functionality
-rf-orm/           # ORM and database layer
-rf-eloquent/      # Eloquent-style ORM
-rf-http/          # HTTP routing and middleware
-rf-auth/          # Authentication system
-rf-sanctum/       # API token authentication
-rf-passport/      # OAuth2 server
-rf-nova/          # Admin panel
-rf-horizon/       # Queue monitoring
-rf-telescope/     # Debug assistant
-rf-tinker/        # Interactive REPL
-rf-validation/    # Input validation
-rf-cache/         # Caching layer
-rf-queue/         # Job queue system
-rf-jobs/          # Background jobs
-rf-mail/          # Email system
-rf-storage/       # File storage
-rf-broadcast/     # WebSocket broadcasting
-rf-pest/          # Testing framework
-rf-cashier/       # Stripe billing
-rf-mcp/           # AI integration
-rf-nightwatch/    # Monitoring & health
-...               # 95+ total packages
-```
-
-## System Requirements
-
-- **Rust**: 1.75 or higher
-- **Database**: PostgreSQL 12+, MySQL 8+, or SQLite 3.35+
-- **Cache** (optional): Redis 6+ or Memcached 1.6+
-- **OS**: Linux, macOS, or Windows
-
-## Community & Support
-
-- **Repository**: https://github.com/Chregu12/RustForge
-- **Issues**: Report bugs and request features
-- **Discussions**: Ask questions and share ideas
-- **License**: MIT OR Apache-2.0
-
-## Getting Started
-
-Ready to build something amazing? Start with our [Installation Guide](Installation) and then follow the [Quick Start](Quick-Start) tutorial to create your first RustForge application.
-
-## Version Information
-
-- **Current Version**: 1.0.4
-- **Last Updated**: December 24, 2025
-- **Status**: Production Ready
-- **Rust Edition**: 2021
-
-## Recent Updates (v1.0.4) - Phase 23
-
-**Laravel Helper Macros** - Simplify syntax even further!
-- **`routes!`** - Define routes without `||` (German keyboard friendly!)
-- **`migration!`** - Database migrations in few lines instead of 50+
-- **`request!`** - Form validation with clean syntax
-- **`send_mail!`** - Email sending without boilerplate
-- **`dispatch!`** - Event dispatching simplified
-- **`job!`** - Background job definition in declarative style
-- **`cache!` remember pattern** - Lazy caching with closures
-
-### v1.0.3 - Phase 22
-
-- Added **rf-pest** - Laravel Pest-style testing framework
-- Added **rf-cashier** - Stripe billing integration (Laravel Cashier port)
-- Added **rf-mcp** - Model Context Protocol for AI integration
-- Added **rf-nightwatch** - Application monitoring & health checks
-- **CRUD Macros** - `update!`, `create!`, `find!`, `delete!` (no `json!` or `.await` needed!)
-- **Struct-based ORM API** - Use structs instead of `json!()` for create/update operations
-- Updated **rf** crate with all new exports
-
-### v1.0.2
-
-- Added **rf-tinker** - Laravel Tinker-style interactive REPL
-- Merged all facade crates into their main crates (cleaner imports)
-- Added **rf-dusk**, **rf-echo**, **rf-envoy**, **rf-sail**, **rf-spark** (Phase 21)
-
-### v1.0.1
-- Added **rf-nova** - Laravel Nova-style admin panel
-- Added **rf-passport** - Full OAuth2 server implementation
-- Added **rf-sanctum** - API token authentication
-- Enhanced **rf-horizon** with worker management and websocket support
-- Improved build stability
-
-## Credits
-
-RustForge is created and maintained by **chregu12** and inspired by the Laravel framework.
+Current release: **1.0.0-rc.1** (2026-07-11).
 
 ---
 
-*Happy coding with RustForge!*
+## Getting started in 60 seconds
+
+Add the framework to your `Cargo.toml`:
+
+```toml
+[dependencies]
+rf = "1.0"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+```
+
+A minimal API handler:
+
+```rust
+use rf::prelude::*;
+use axum::response::IntoResponse;
+
+// Declare a model — table name is `posts` (pluralised automatically).
+Model!(Post {
+    title: String,
+    body:  String,
+});
+
+// GET /posts — Laravel-style, no Request argument.
+async fn index() -> impl IntoResponse {
+    match Post::all().await {
+        Ok(posts) => json(posts),
+        Err(e)    => json(serde_json::json!({ "error": e.to_string() })),
+    }
+}
+
+// POST /posts — reads body via request globals.
+async fn store() -> impl IntoResponse {
+    if validate! { title: string.max(200), body: string }.is_err() {
+        return json(serde_json::json!({ "error": "validation failed" }))
+            .status(axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let title: String = input("title").unwrap_or_default();
+    let body:  String = input("body").unwrap_or_default();
+    match create!(Post, title = title, body = body) {
+        Ok(row) => json(row).status(axum::http::StatusCode::CREATED),
+        Err(e)  => json(serde_json::json!({ "error": e.to_string() })),
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    get("/posts",  index);
+    post("/posts", store);
+    let app = rf::global_router()
+        .build_router()
+        .layer(axum::middleware::from_fn(rf::web::capture_request));
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    axum::serve(listener, app).await.unwrap();
+}
+```
+
+`use rf::prelude::*` is the only import you need for handler files. One line gives you all stable facades, macros, and helpers. See [docs/STABLE_CORE.md](../../STABLE_CORE.md) for the complete prelude inventory.
+
+---
+
+## Architecture: two layers
+
+| | Laravel-style DX (default) | Explicit Rust-native core |
+|---|---|---|
+| Import | `use rf::prelude::*` | crate-level types, axum extractors |
+| Handler args | none — `input()` / `file()` / `has()` globals | `ValidatedJson<T>`, `RequestExtractor`, axum `Path` |
+| Auth | `Auth::user()` (requires `require_auth` layer) | `JwtManager::verify(token)` |
+| Errors | `AppError` implements `IntoResponse` | `Result<T, AppError>` with `?` |
+| Works outside HTTP | partially (globals silent without middleware) | yes — CLI, tests, background jobs |
+
+Both layers coexist in the same router. Full philosophy at [docs/API_PHILOSOPHY.md](../../API_PHILOSOPHY.md).
+
+---
+
+## Database support
+
+The DB facade (`Model!`, `create!`, `find!`, `update!`, `delete!`, `DB::table(...)`) uses:
+
+- **SQLite** (rusqlite) — the default, including in-memory (`DATABASE_URL` absent or a file path)
+- **Postgres** (sqlx PgPool) — selected when `DATABASE_URL` is a `postgres://` or `postgresql://` URL
+
+Both backends are CI-tested. MySQL code exists in the schema builder but is not part of the v1 CI suite.
+
+---
+
+## Honest status
+
+- **34 stable crates** — v1 API contract; no breaking changes without a major-version bump. Listed in [docs/TIERS.md](../../TIERS.md).
+- **76 beta crates** — real implementations; API may shift in minor versions.
+- **8 experimental crates** — excluded from `default-members` and the 1.0 supported surface: `rf-nova`, `rf-nova-macros`, `rf-swagger`, `rf-telescope`, `rf-cms`, `rf-breeze`, `rf-vite`, `rf-livereload`. No SemVer guarantee.
+- **9 stub crates** — superseded facade directories kept for path-reference compatibility only.
+
+See [docs/TIERS.md](../../TIERS.md) for the full crate-by-crate breakdown and [CHANGELOG.md](../../CHANGELOG.md) for what changed in 1.0.0-rc.1.
+
+---
+
+## Wiki pages
+
+| Page | What you'll find |
+|------|-----------------|
+| [Installation](Installation) | Cargo setup, `forge` CLI install, env vars |
+| [Quick-Start](Quick-Start) | Step-by-step first app tutorial |
+| [Laravel-Syntax](Laravel-Syntax) | DX-layer guide: Model!, validate!, facades, request globals |
+| [Features](Features) | Full capability list with maturity tags (stable / beta / experimental) |
+| [API-Documentation](API-Documentation) | Per-module API reference tables |
+| [Examples](Examples) | Annotated example apps from `examples/` |
+| [Migration-Guide](Migration-Guide) | Moving from axum, Actix-web, or Rocket |
+
+---
+
+## Key repo docs
+
+| Doc | Purpose |
+|-----|---------|
+| [docs/STABLE_CORE.md](../../STABLE_CORE.md) | Exact v1 API contract — every stable entry point, grep-verified |
+| [docs/API_PHILOSOPHY.md](../../API_PHILOSOPHY.md) | Two-layer framing and honest trade-offs |
+| [docs/TIERS.md](../../TIERS.md) | Complete crate maturity roster (34 stable / 76 beta / 8 experimental) |
+| [docs/COOKBOOK.md](../../COOKBOOK.md) | Task-oriented recipes with CI-tested snippets |
+| [docs/RELEASING.md](../../RELEASING.md) | SemVer policy, MSRV, deprecation policy |
+| [SECURITY.md](../../SECURITY.md) | Security policy and responsible disclosure |
+| [CHANGELOG.md](../../CHANGELOG.md) | Release history and known limitations |
+
+---
+
+## Example applications
+
+The `examples/` directory contains runnable apps, each compiling in CI:
+
+| App | Surfaces exercised |
+|-----|--------------------|
+| `examples/reference-app/` | Auth, CRUD, Cache, Storage, Queue, Mail, Health, Metrics — the flagship |
+| `examples/rest-crud-resource/` | Full CRUD lifecycle, `resource()` routing |
+| `examples/taskflow/` | Relations, pagination, search, `require_auth` |
+| `examples/validated-signup/` | `validate!` DSL and `ValidatedJson<T>` extractor |
+| `examples/auth-demo/` | JWT login flow, `require_auth` middleware |
+| `examples/realtime-chat/` | WebSocket broadcast, room isolation |
+| `examples/jobs-offline/` | `MemoryQueue` + `Worker`, no Redis required |
+| `examples/i18n-localized-api/` | `AcceptLanguage` extractor, plural rules |
+| `examples/facades-demo/` | All facades wired together |
+
+---
+
+## System requirements
+
+- **Rust**: 1.82 or higher (MSRV per [docs/RELEASING.md](../../RELEASING.md))
+- **Database**: SQLite 3.35+ (default) or Postgres 14+
+- **Cache/Queue** (optional): Redis 6+
+- **OS**: Linux, macOS, or Windows
+
+---
+
+## Community
+
+- **Repository**: https://github.com/Chregu12/RustForge
+- **Issues**: https://github.com/Chregu12/RustForge/issues
+- **Security**: see [SECURITY.md](../../SECURITY.md)
+- **License**: MIT OR Apache-2.0

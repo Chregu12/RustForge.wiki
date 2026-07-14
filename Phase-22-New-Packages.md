@@ -1,316 +1,303 @@
-# Phase 22: New Laravel Packages
+# Additional / Extended Packages
 
-This phase adds four new Laravel-inspired packages to RustForge:
+This page documents four extended crates that ship in the RustForge monorepo but are
+**not part of the v1 stable surface**. All four are classified **[beta]** in
+[docs/TIERS.md](../../TIERS.md), which means they have real implementations with
+documented gaps or missing integration tests, and their APIs may shift in minor
+versions without a SemVer guarantee.
 
-- **rf-pest** - Expressive testing framework
-- **rf-cashier** - Stripe billing integration
-- **rf-mcp** - Model Context Protocol for AI integration
-- **rf-nightwatch** - Application monitoring & health checks
-
----
-
-## rf-pest - Testing Framework
-
-Laravel Pest-style testing with expressive syntax.
-
-### Installation
-
-```toml
-[dependencies]
-rf-pest = "0.1"
-```
-
-### Usage
-
-```rust
-use rf::Pest;
-use rf_pest::expect;
-
-// Simple test
-Pest::test("it adds numbers", || {
-    let result = 2 + 2;
-    expect(&result).to_equal(&4);
-});
-
-// BDD-style describe blocks
-Pest::describe("Calculator", |ctx| {
-    ctx.it("adds positive numbers", || {
-        expect(&(1 + 1)).to_equal(&2);
-    });
-
-    ctx.it("handles zero", || {
-        expect(&(0 + 5)).to_equal(&5);
-    });
-});
-
-// Run all tests
-Pest::run().execute();
-```
-
-### Expectations
-
-```rust
-expect(&value).to_equal(&expected);
-expect(&boolean).to_be_true();
-expect(&boolean).to_be_false();
-expect(&option).to_be_some();
-expect(&option).to_be_none();
-expect(&string).to_contain("substring");
-expect(&number).to_be_greater_than(&0);
-expect(&number).to_be_less_than(&100);
-expect(&vec).to_have_length(3);
-```
+> **None of these crates are covered by the v1 API contract.**
+> If you need a stability guarantee, use only the 34 stable crates listed in
+> [docs/STABLE_CORE.md](../../STABLE_CORE.md) and described in [Features.md](Features.md).
 
 ---
 
-## rf-cashier - Stripe Billing
+## Monorepo consumption
 
-Laravel Cashier-style Stripe integration.
+RustForge is **not published to crates.io**. Add these crates as git or path dependencies:
 
-### Installation
+```toml
+# Git dependency — pin to a release tag (recommended)
+rf-cashier   = { git = "https://github.com/Chregu12/RustForge", tag = "v1.0.0-rc.1" }
+rf-mcp       = { git = "https://github.com/Chregu12/RustForge", tag = "v1.0.0-rc.1" }
+rf-nightwatch = { git = "https://github.com/Chregu12/RustForge", tag = "v1.0.0-rc.1" }
+rf-pest      = { git = "https://github.com/Chregu12/RustForge", tag = "v1.0.0-rc.1" }
+
+# Path dependency — if you have the repo cloned locally
+rf-cashier   = { path = "../RustForge/crates/rf-cashier" }
+```
+
+Do **not** write `rf-cashier = "0.1"` — that is a crates.io form and will fail to resolve.
+
+See [docs/RELEASING.md](../../RELEASING.md) for the full downstream consumption guide.
+
+---
+
+## Maturity legend
+
+| Tag | Meaning |
+|-----|---------|
+| **[beta]** | Real implementation; documented gaps or not exhaustively integration-tested. API may shift in minor versions. No SemVer guarantee. |
+
+---
+
+## rf-pest — BDD-style test runner
+
+**Tier: [beta]** — `crates/rf-pest` — 6 files / ~1.3k lines
+
+A Pest PHP-inspired testing DSL layered on top of `rf-testing`. Provides
+`test()` / `test_async()` free functions, `describe()` / `it()` BDD blocks, and
+a fluent `expect()` assertion API. Unit tests in the crate itself pass under
+`cargo test`.
+
+**What actually works:**
+
+- `expect(&value).to_equal(&expected)` and `.not().to_equal(...)` negation
+- Boolean checks: `.to_be_true()`, `.to_be_false()`
+- Option checks: `.to_be_some()`, `.to_be_none()`
+- Result checks: `.to_be_ok()`, `.to_be_err()`
+- String checks: `.to_contain()`, `.to_start_with()`, `.to_end_with()`, `.to_match(regex)`
+- Collection checks: `.to_have_count()`, `.to_contain_item()`, `.to_be_empty()`
+- Numeric checks: `.to_be_greater_than()`, `.to_be_less_than()`, `.to_be_between()`
+- `describe("Suite", |ctx| { ctx.it("case", || { ... }); })`
+- `TestRunner` collects and runs registered tests with colored output
+
+**Limitations / gaps:**
+
+- No integration with `cargo test`'s native harness; `TestRunner::run()` is a
+  standalone runner that must be called from a `main` function or a single
+  `#[test]` entry point.
+- No CI probe covering async test paths against real RustForge models.
+- Name is misleading: this crate has nothing to do with the `pest` PEG parser
+  crate — it is a testing DSL inspired by Pest PHP's expressive test style.
+
+**Usage:**
+
+```toml
+[dev-dependencies]
+rf-pest = { git = "https://github.com/Chregu12/RustForge", tag = "v1.0.0-rc.1" }
+```
+
+```rust
+use rf_pest::prelude::*;
+
+#[test]
+fn suite() {
+    expect(&(2 + 2)).to_equal(&4);
+    expect(&"Hello World".to_string()).to_contain("World");
+    expect(&Some(42)).to_be_some();
+
+    describe("arithmetic", |ctx| {
+        ctx.it("adds correctly", || {
+            expect(&(1 + 1)).to_equal(&2);
+        });
+    });
+}
+```
+
+---
+
+## rf-cashier — Stripe subscription billing
+
+**Tier: [beta]** — `crates/rf-cashier` — 14 files / ~1.4k lines
+
+A Laravel Cashier-inspired billing layer wrapping the `async-stripe` crate.
+Provides subscription management, one-time charges, checkout sessions, a
+customer portal redirect, invoice retrieval, and Stripe webhook verification.
+
+**What actually works:**
+
+- `Billable` trait and `BillableExt` extension methods
+- `SubscriptionBuilder` for creating new subscriptions via Stripe API
+- `Subscription` struct with `SubscriptionStatus` mapped from Stripe's own enum
+- `CheckoutBuilder` / `CheckoutSession` for Stripe Checkout
+- `PortalSession` for Stripe Billing Portal redirects
+- `Invoice` / `InvoiceBuilder` for retrieving customer invoices
+- `PaymentMethod` / `PaymentMethodBuilder`
+- `webhook_handler` axum handler that verifies the `Stripe-Signature` header
+  via HMAC-SHA256 before passing the `WebhookPayload` to your code
+- `Cashier::webhook()` returns a ready-made `MethodRouter` to mount at
+  `/stripe/webhook`
+
+**Limitations / gaps:**
+
+- Requires a live Stripe account and `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`
+  environment variables. There is no mock Stripe client for unit tests.
+- No integration test in CI; billing flows are only exercised manually.
+- The `Billable` derive macro is documented in lib.rs but is not a proc-macro —
+  you must implement the trait manually or call the builder methods directly.
+- SeaORM database models for subscriptions/invoices are defined but migrations
+  are not bundled; you must write and run them yourself.
+
+**Usage:**
 
 ```toml
 [dependencies]
-rf-cashier = "0.1"
+rf-cashier = { git = "https://github.com/Chregu12/RustForge", tag = "v1.0.0-rc.1" }
 ```
-
-### Configuration
 
 ```rust
 use rf_cashier::{Cashier, CashierConfig};
-
-// Set up configuration
-CashierConfig::new("sk_test_xxx", "pk_test_xxx")
-    .webhook_secret("whsec_xxx")
-    .currency("usd")
-    .trial_days(14);
-```
-
-### Usage with Billable Models
-
-```rust
-use rf_cashier::{Billable, BillableExt};
-
-// Implement Billable for your User model
-impl Billable for User {
-    fn billable_id(&self) -> i64 { self.id }
-    fn billable_email(&self) -> &str { &self.email }
-    fn stripe_id(&self) -> Option<&str> { self.stripe_id.as_deref() }
-    // ... other methods
-}
-
-// Create subscriptions
-let user = get_user();
-user.new_subscription("default", "price_xxx")
-    .trial_days(7)
-    .create("pm_card_visa")
-    .await?;
-
-// Check subscription status
-if user.subscribed("default").await? {
-    println!("User is subscribed!");
-}
-
-// Create checkout session
-let checkout = user.checkout("price_xxx")
-    .success_url("https://example.com/success")
-    .cancel_url("https://example.com/cancel")
-    .create()
-    .await?;
-
-// Billing portal
-let portal_url = user.billing_portal_url("https://example.com/account").await?;
-```
-
-### Webhooks
-
-```rust
-use rf_cashier::webhook_handler;
 use axum::Router;
 
+// In your app startup
+Cashier::configure(CashierConfig {
+    stripe_secret: std::env::var("STRIPE_SECRET_KEY").unwrap(),
+    webhook_secret: std::env::var("STRIPE_WEBHOOK_SECRET").unwrap(),
+    ..Default::default()
+});
+
+// Mount the webhook endpoint
 let app = Router::new()
-    .route("/stripe/webhook", post(webhook_handler));
+    .route("/stripe/webhook", Cashier::webhook());
 ```
 
 ---
 
-## rf-mcp - Model Context Protocol
+## rf-mcp — Model Context Protocol server
 
-AI integration using Model Context Protocol for connecting AI assistants.
+**Tier: [beta]** — `crates/rf-mcp` — 8 files / ~1.5k lines
 
-### Installation
+Exposes a [Model Context Protocol](https://modelcontextprotocol.io/) server that
+AI assistants (Claude, etc.) can connect to in order to call your application's
+tools, read resources, and use prompt templates. Transport is stdio (JSON-RPC over
+stdin/stdout), which is the standard MCP transport for local tool servers.
+
+**What actually works:**
+
+- `ToolRegistry` — register async handlers that accept `serde_json::Value` and
+  return `McpResult<serde_json::Value>`
+- `ResourceRegistry` — register URI-template handlers that serve text or binary
+  content
+- `PromptRegistry` — register named prompt templates with argument interpolation
+- `McpServer` — dispatches `initialize`, `tools/list`, `tools/call`,
+  `resources/list`, `resources/read`, `prompts/list`, `prompts/get` JSON-RPC
+  methods per the MCP spec
+- `StdioTransport` — reads newline-delimited JSON from stdin, writes to stdout
+- `Mcp` facade with `Mcp::tool()`, `Mcp::resource()`, `Mcp::prompt()`,
+  `Mcp::serve().await`
+
+**Limitations / gaps:**
+
+- Only stdio transport is implemented; HTTP/SSE transport (needed for remote
+  servers) is not present.
+- No integration test in CI against a real MCP client; conformance with the
+  latest MCP spec revision is unverified.
+- `Mcp::tool()` in the facade signature differs from the lib.rs doc-comment
+  example (which showed a closure argument) — the real API uses a builder
+  chain: `Mcp::tool("name").description("...").handler(|input| async { ... })`.
+
+**Usage:**
 
 ```toml
 [dependencies]
-rf-mcp = "0.1"
+rf-mcp = { git = "https://github.com/Chregu12/RustForge", tag = "v1.0.0-rc.1" }
 ```
 
-### Defining Tools
-
 ```rust
-use rf::Mcp;
-use rf_mcp::{ToolResult, McpResult};
+use rf_mcp::{Mcp, McpResult};
 
-// Register a tool
-Mcp::tool("search_users")
-    .description("Search for users by name")
-    .string_param("query", "Search query", true)
-    .number_param("limit", "Max results", false)
-    .handler(|input| Box::pin(async move {
-        let query = input["query"].as_str().unwrap_or("");
-        // Search logic here...
-        Ok(serde_json::json!({ "users": [] }))
-    }))
-    .register();
-```
-
-### Defining Resources
-
-```rust
-// Register a resource
-Mcp::resource("user://{id}")
-    .name("User Resource")
-    .description("Fetch user by ID")
-    .handler(|uri| async move {
-        let id = extract_id(&uri);
-        let user = get_user(id).await?;
-        Ok(ResourceContent::json(&uri, serde_json::to_string(&user)?))
-    })
-    .register();
-```
-
-### Defining Prompts
-
-```rust
-// Register a prompt template
-Mcp::prompt("summarize", "Please summarize the following content: {{content}}")
-    .description("Summarize text content")
-    .arg_description("content", "The text to summarize")
-    .register();
-```
-
-### Running the Server
-
-```rust
 #[tokio::main]
-async fn main() {
-    // Register tools, resources, prompts...
+async fn main() -> McpResult<()> {
+    // Register a tool
+    Mcp::tool("greet")
+        .description("Return a greeting")
+        .handler(|input| {
+            Box::pin(async move {
+                let name = input["name"].as_str().unwrap_or("World");
+                Ok(serde_json::json!({ "greeting": format!("Hello, {name}!") }))
+            })
+        })
+        .register();
 
-    // Start the MCP server
-    Mcp::serve().await.unwrap();
+    // Start stdio MCP server (blocks until stdin closes)
+    Mcp::serve().await
 }
 ```
 
 ---
 
-## rf-nightwatch - Monitoring
+## rf-nightwatch — Application monitoring and alerting
 
-Application monitoring, health checks, metrics, and alerting.
+**Tier: [beta]** — `crates/rf-nightwatch` — 10 files / ~1.5k lines
 
-### Installation
+A Laravel-Nightwatch-inspired monitoring layer. Provides health checks, metrics
+recording (counter / gauge / histogram backed by the `metrics` crate), alert
+rules, an event recorder, and an axum router that exposes a `/health` JSON
+endpoint and a basic dashboard.
+
+**What actually works:**
+
+- `CheckRegistry` — register async health checks; `Nightwatch::run_checks().await`
+  returns `Vec<(String, CheckResult)>`; `Nightwatch::is_healthy().await` returns
+  `bool`
+- `CheckResult::pass()`, `CheckResult::warn()`, `CheckResult::fail()` constructors
+- `MetricsRegistry` — `Nightwatch::counter("name").increment()`,
+  `Nightwatch::gauge("name").set(f64)`,
+  `Nightwatch::histogram("name").record(f64)`
+- `AlertRegistry` — `Nightwatch::alert("name")` returns an `AlertBuilder` for
+  condition-based alerting
+- `Monitor` / `Recorder` for event recording
+- `nightwatch_routes()` returns an `axum::Router` you can nest into your app
+- `Nightwatch::serve("0.0.0.0:9090").await` runs a standalone monitoring server
+
+**Limitations / gaps:**
+
+- Alert notification delivery (email, Slack, etc.) is defined in the type
+  structure but no transport backend is wired in; calling `.notify()` records
+  the alert rule but does not actually send a notification.
+- Dashboard HTML is minimal; no live auto-refresh.
+- Metrics are recorded via the `metrics` crate facade but there is no Prometheus
+  exporter endpoint bundled — use `rf-metrics` (stable) for that.
+- No CI integration test; all paths require a running service to exercise.
+
+**Usage:**
 
 ```toml
 [dependencies]
-rf-nightwatch = "0.1"
+rf-nightwatch = { git = "https://github.com/Chregu12/RustForge", tag = "v1.0.0-rc.1" }
 ```
 
-### Health Checks
-
 ```rust
-use rf::Nightwatch;
-use rf_nightwatch::CheckResult;
+use rf_nightwatch::{Nightwatch, CheckResult};
+use axum::Router;
 
-// Register health checks
+// Register checks
 Nightwatch::check("database", || async {
-    match db_connection().await {
-        Ok(_) => CheckResult::pass("Database connected"),
-        Err(e) => CheckResult::fail(format!("Database error: {}", e)),
-    }
-}).register();
+    // replace with real DB ping
+    CheckResult::pass("Connected")
+});
 
-Nightwatch::check("redis", || async {
+Nightwatch::check("cache", || async {
     CheckResult::pass("Redis available")
-}).register();
-```
+});
 
-### Metrics
-
-```rust
-// Counter
-Nightwatch::counter("http_requests_total").increment();
-Nightwatch::counter("api_calls").increment_by(5);
-
-// Gauge
-Nightwatch::gauge("active_connections").set(42.0);
-Nightwatch::gauge("queue_size").increment();
-
-// Histogram (for timings, sizes, etc.)
-Nightwatch::histogram("response_time").record(0.125);
-```
-
-### Alerts
-
-```rust
-use rf_nightwatch::AlertLevel;
-
-Nightwatch::alert("high_error_rate")
-    .description("Error rate exceeded threshold")
-    .critical()
-    .when("error_rate > 0.05")
-    .notify("email", "admin@example.com")
-    .notify("slack", "#ops-alerts")
-    .register();
-```
-
-### Event Recording
-
-```rust
-use rf_nightwatch::EventType;
-
-Nightwatch::record(EventType::Request, "GET /api/users");
-Nightwatch::record(EventType::Query, "SELECT * FROM users");
-Nightwatch::record(EventType::Exception, "NullPointerException");
-```
-
-### HTTP Endpoints
-
-Start the monitoring server:
-
-```rust
-// Standalone server
-Nightwatch::serve("0.0.0.0:9090").await?;
-
-// Or embed in your app
+// Embed in your existing app
 let app = Router::new()
-    .merge(Nightwatch::router())
-    .route("/", get(handler));
-```
+    .nest("/nightwatch", Nightwatch::router())
+    // ... your other routes
+    ;
 
-Available endpoints:
-- `GET /health` - Full health check status
-- `GET /ready` - Kubernetes readiness probe
-- `GET /live` - Kubernetes liveness probe
-- `GET /metrics` - All metrics
-- `GET /events` - Recent events
-- `GET /dashboard` - Full dashboard data
-- `GET /checks` - List all registered checks
+// — or run a dedicated monitoring server —
+// Nightwatch::serve("0.0.0.0:9090").await.unwrap();
+```
 
 ---
 
-## Using with rf Crate
+## Summary table
 
-All new packages are available through the `rf` crate:
+| Crate | Tier | Files | What works | Key gap |
+|-------|------|-------|------------|---------|
+| `rf-pest` | **beta** | 6 / ~1.3k lines | Fluent `expect()` assertions, `describe`/`it` BDD blocks, async test runner | No `cargo test` harness integration; name unrelated to `pest` PEG parser |
+| `rf-cashier` | **beta** | 14 / ~1.4k lines | Stripe subscriptions, checkout, webhooks, portal via `async-stripe` | Requires live Stripe; no mock; no bundled DB migrations |
+| `rf-mcp` | **beta** | 8 / ~1.5k lines | MCP stdio server — tools, resources, prompts; JSON-RPC dispatch | stdio only; HTTP/SSE transport missing; no CI conformance test |
+| `rf-nightwatch` | **beta** | 10 / ~1.5k lines | Health checks, counter/gauge/histogram metrics, alert rules, axum router | Alert notifications not wired; no Prometheus exporter; no CI test |
 
-```rust
-// Direct imports
-use rf::{Pest, Cashier, Mcp, Nightwatch};
+---
 
-// Module imports
-use rf::services::testing::*;      // rf-pest
-use rf::services::payments::*;      // rf-cashier
-use rf::services::ai::*;            // rf-mcp
-use rf::services::monitoring::*;    // rf-nightwatch
+## Related pages
 
-// Prelude includes all facades
-use rf::prelude::*;
-```
+- [Features.md](Features.md) — full feature inventory including the 34 stable crates
+- [docs/TIERS.md](../../TIERS.md) — authoritative maturity tier for every workspace crate
+- [docs/RELEASING.md](../../RELEASING.md) — how to add RustForge as a git/path dependency
+- [Installation.md](Installation.md) — getting started with the core framework

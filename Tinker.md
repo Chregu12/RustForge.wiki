@@ -1,237 +1,72 @@
-# Tinker - Interactive REPL
+# Tinker — Interactive REPL
 
-RustForge Tinker is a powerful interactive REPL (Read-Eval-Print Loop) inspired by Laravel's Tinker. It allows you to interact with your RustForge application directly from the command line, execute database queries, and explore your data.
+**Maturity:** `rf-tinker` [beta] · `rf-tinker-enhanced` [beta]
+(tier definitions: [docs/TIERS.md](../../TIERS.md))
 
-## Features
+RustForge ships two REPL crates. Both are workspace members consumed as path
+dependencies inside the monorepo — RustForge is not published to crates.io
+(see [docs/RELEASING.md](../../RELEASING.md)).
 
-- **Interactive Shell**: Full REPL with history and line editing
-- **Database Queries**: Execute SQL and use the DB facade
-- **Syntax Highlighting**: Colored output for SQL keywords and facades
-- **Tab Completion**: Auto-complete commands, SQL keywords, and DB methods
-- **Meta Commands**: Built-in commands for database exploration
-- **Query Builder**: Parse Laravel-style `DB::table()` calls
+---
 
-## Quick Start
+## Table of contents
 
-```bash
-# Start Tinker with a database connection
-forge tinker --database=sqlite://database.db
+- [forge tinker — current CLI state](#forge-tinker--current-cli-state)
+- [rf-tinker — the library crate](#rf-tinker--the-library-crate)
+  - [Starting the REPL](#starting-the-repl)
+  - [Meta-commands (dot-commands)](#meta-commands-dot-commands)
+  - [DB facade queries](#db-facade-queries)
+  - [Raw SQL](#raw-sql)
+  - [Tab completion](#tab-completion)
+  - [Syntax highlighting](#syntax-highlighting)
+  - [History](#history)
+  - [Known gaps in rf-tinker](#known-gaps-in-rf-tinker)
+- [rf-tinker-enhanced — extended REPL](#rf-tinker-enhanced--extended-repl)
+  - [Commands](#commands)
+  - [Built-in helpers](#built-in-helpers)
+  - [Session management](#session-management)
+  - [Known gaps in rf-tinker-enhanced](#known-gaps-in-rf-tinker-enhanced)
+- [Using the libraries directly](#using-the-libraries-directly)
 
-# Or use environment variable
-export DATABASE_URL=postgres://user:pass@localhost/mydb
+---
+
+## forge tinker — current CLI state
+
+The `forge` binary (crate `forge-cli`, stable) exposes a `tinker` subcommand:
+
+```
 forge tinker
 ```
 
-## Usage
+The alias `t` also resolves to `tinker` (`forge t`).
 
-### Starting Tinker
+**Important:** the current CLI implementation (`crates/forge-cli/src/commands/tinker.rs`)
+is a simplified placeholder. It reads from stdin with `io::stdin().read_line()` and
+handles a small set of hard-coded commands (`help`, `exit`, `.clear`, `.models`). It
+does not use `rustyline`, does not connect to the database, and the code comment
+explicitly marks general input as "REPL evaluation not yet implemented." The model list
+printed by `.models` is hard-coded example data (User, Post, Comment), not discovered
+from your application.
 
-```bash
-# With SQLite
-forge tinker --database=sqlite://app.db
+The `rf-tinker` and `rf-tinker-enhanced` library crates (documented below) exist as
+real implementations but are not yet wired into `forge tinker`. They can be used
+directly from application code.
 
-# With PostgreSQL
-forge tinker --database=postgres://user:password@localhost/mydb
+There is no `--database` flag on the `forge tinker` CLI command; the flag appears
+only in `rf-tinker`'s module-level doc comment, not in the actual CLI argument
+definition.
 
-# With MySQL
-forge tinker --database=mysql://user:password@localhost/mydb
-```
+---
 
-### Meta Commands
+## rf-tinker — the library crate
 
-Tinker supports several built-in meta commands (starting with `.`):
+**Tier:** beta — 7 files / ~1.4 k lines, real rustyline integration.
 
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `.help` | `.h`, `.?` | Show available commands |
-| `.exit` | `.quit`, `.q` | Exit Tinker |
-| `.tables` | | List all database tables |
-| `.schema <table>` | | Show table schema/structure |
-| `.databases` | | List available databases |
-| `.clear` | | Clear the screen |
-| `.reconnect` | | Reconnect to database |
-| `.env` | | Show environment info |
-| `.history` | | Show history info |
+`rf-tinker` provides a `Tinker` struct you can instantiate and run programmatically.
+Its REPL understands a `DB::` facade DSL (translated to SQL at parse time, not Rust
+eval), raw SQL statements, and a set of dot-prefixed meta-commands.
 
-### Example Session
-
-```
-╔═══════════════════════════════════════════╗
-║     RustForge Tinker - Interactive REPL   ║
-╚═══════════════════════════════════════════╝
-
-Type .help for available commands
-Type .exit or press Ctrl-D to exit
-
-Connected to database.
-
-Tinker> .tables
-
-Tables:
-
-  - users
-  - posts
-  - comments
-  - migrations
-
-Tinker> .schema users
-
-Schema for users
-
-  Column               Type            Nullable   Default
-  ------------------------------------------------------------
-  id                   integer         NO         -
-  name                 text            NO         -
-  email                text            NO         -
-  password             text            NO         -
-  created_at           timestamp       YES        CURRENT_TIMESTAMP
-  updated_at           timestamp       YES        -
-
-Tinker> SELECT * FROM users LIMIT 3
-
-  3 row(s) returned.
-
-Tinker> .exit
-Goodbye!
-```
-
-## DB Facade Queries
-
-Tinker understands Laravel-style DB facade syntax and converts it to SQL:
-
-### Basic Queries
-
-```
-# Get all records
-Tinker> DB::table("users").get()
-→ SELECT * FROM users
-
-# Get first record
-Tinker> DB::table("users").first()
-→ SELECT * FROM users LIMIT 1
-
-# Count records
-Tinker> DB::table("users").count()
-→ SELECT COUNT(*) as count FROM users
-```
-
-### Where Clauses
-
-```
-# Simple where
-Tinker> DB::table("users").where("id", 1).first()
-→ SELECT * FROM users WHERE id = 1 LIMIT 1
-
-# Where with value
-Tinker> DB::table("users").where("active", true).get()
-→ SELECT * FROM users WHERE active = true
-
-# WhereIn clause
-Tinker> DB::table("users").whereIn("role", ["admin", "mod"]).get()
-→ SELECT * FROM users WHERE role IN ("admin", "mod")
-```
-
-### Ordering and Limiting
-
-```
-# Order by column
-Tinker> DB::table("users").orderBy("name", "asc").get()
-→ SELECT * FROM users ORDER BY name ASC
-
-# Limit results
-Tinker> DB::table("users").limit(10).get()
-→ SELECT * FROM users LIMIT 10
-
-# Combined
-Tinker> DB::table("users").where("active", true).orderBy("created_at", "desc").limit(5).get()
-→ SELECT * FROM users WHERE active = true ORDER BY created_at DESC LIMIT 5
-```
-
-### Raw SQL
-
-```
-# Direct SQL select
-Tinker> DB::select("SELECT * FROM users WHERE email LIKE '%@gmail.com'")
-
-# Execute statement
-Tinker> DB::statement("UPDATE users SET active = true WHERE id = 1")
-```
-
-## Raw SQL Queries
-
-You can also execute raw SQL directly:
-
-```sql
--- Select queries
-Tinker> SELECT * FROM users WHERE active = true
-
--- Insert
-Tinker> INSERT INTO users (name, email) VALUES ('John', 'john@example.com')
-
--- Update
-Tinker> UPDATE users SET name = 'Jane' WHERE id = 1
-
--- Delete
-Tinker> DELETE FROM users WHERE id = 1
-
--- DDL
-Tinker> CREATE TABLE temp (id INTEGER PRIMARY KEY, value TEXT)
-
--- Database-specific commands
-Tinker> PRAGMA table_info(users)  -- SQLite
-Tinker> SHOW TABLES               -- MySQL
-Tinker> DESCRIBE users            -- MySQL
-```
-
-## Syntax Highlighting
-
-Tinker provides syntax highlighting for:
-
-- **SQL Keywords**: SELECT, FROM, WHERE, INSERT, UPDATE, etc. (blue)
-- **DB Facade**: `DB::` calls (magenta)
-- **Cache Facade**: `Cache::` calls (magenta)
-- **Strings**: Single and double quoted strings (green)
-- **Numbers**: Numeric values (yellow)
-- **Meta Commands**: `.help`, `.tables`, etc. (cyan)
-
-## Tab Completion
-
-Press `Tab` to auto-complete:
-
-### Meta Commands
-```
-Tinker> .ta<Tab>
-→ .tables
-```
-
-### SQL Keywords
-```
-Tinker> SEL<Tab>
-→ SELECT
-```
-
-### DB Methods
-```
-Tinker> DB::tab<Tab>
-→ DB::table
-```
-
-### Query Builder Methods
-```
-Tinker> DB::table("users").<Tab>
-→ .where(
-→ .whereIn(
-→ .orderBy(
-→ .limit(
-→ .first()
-→ .get()
-→ .count()
-...
-```
-
-## Configuration
-
-### Programmatic Usage
+### Starting the REPL
 
 ```rust
 use rf_tinker::{Tinker, TinkerConfig};
@@ -243,161 +78,237 @@ async fn main() -> anyhow::Result<()> {
         history_file: Some(".tinker_history".to_string()),
         highlighting: true,
         completion: true,
-        prompt: "MyApp> ".to_string(),
+        prompt: "Tinker> ".to_string(),
         max_history: 1000,
     };
 
     let mut tinker = Tinker::new(config);
-    tinker.run().await?;
-
-    Ok(())
+    tinker.run().await
 }
 ```
 
-### With Existing Database Connection
+Or with default config and a live `sea_orm::DatabaseConnection`:
 
 ```rust
-use rf_tinker::Tinker;
-use sea_orm::Database;
-
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    // Connect to database
-    let db = Database::connect("sqlite://app.db").await?;
-
-    // Create Tinker with existing connection
-    let mut tinker = Tinker::default().with_database(db);
-    tinker.run().await?;
-
-    Ok(())
-}
+let tinker = Tinker::default().with_database(db_connection);
 ```
 
-## Keyboard Shortcuts
+### Meta-commands (dot-commands)
 
-| Shortcut | Action |
-|----------|--------|
-| `Tab` | Auto-complete |
-| `↑` / `↓` | Navigate history |
-| `Ctrl-C` | Cancel current line |
-| `Ctrl-D` | Exit Tinker |
-| `Ctrl-L` | Clear screen |
-| `Ctrl-A` | Move to beginning of line |
-| `Ctrl-E` | Move to end of line |
-| `Ctrl-W` | Delete word before cursor |
+All meta-commands begin with `.`. They are dispatched before any SQL or DB-facade
+parsing.
 
-## Environment Variables
+| Command | Aliases | What it does |
+|---------|---------|--------------|
+| `.help` | `.h`, `.?` | Show help and query examples |
+| `.exit` | `.quit`, `.q` | Exit the REPL |
+| `.clear` | — | Clear the terminal screen |
+| `.tables` | — | List all tables (Postgres, MySQL, SQLite) |
+| `.schema <table>` | — | Show columns, types, and nullability for a table |
+| `.databases` | — | List databases visible to the connection |
+| `.reconnect` | — | Re-establish the configured database connection |
+| `.env` | — | Print `APP_ENV`, `APP_DEBUG`, and a masked `DATABASE_URL` |
+| `.history` | — | Print the path where history is saved |
 
-Tinker respects the following environment variables:
+`.tables` and `.schema` require an active database connection. Without one, a
+warning is printed and no query is run.
 
-| Variable | Description |
-|----------|-------------|
-| `DATABASE_URL` | Default database connection URL |
-| `APP_ENV` | Application environment (shown in `.env`) |
-| `APP_DEBUG` | Debug mode (shown in `.env`) |
+### DB facade queries
 
-## History
+`rf-tinker` parses `DB::` calls with a regex engine and translates them to SQL
+at the point of input. This is **pattern matching, not Rust evaluation** — no
+compilation takes place.
 
-Command history is saved to `.tinker_history` in the current directory. History is loaded on startup and saved on exit.
-
-```bash
-# View history file
-cat .tinker_history
-
-# Clear history
-rm .tinker_history
-```
-
-## Integration with Forge CLI
-
-Tinker is integrated with the Forge CLI:
-
-```bash
-# Start Tinker (uses DATABASE_URL from .env)
-forge tinker
-
-# With specific database
-forge tinker --database=sqlite://test.db
-
-# With verbose output
-forge tinker --verbose
-```
-
-## Supported Databases
-
-| Database | Connection URL Format |
-|----------|----------------------|
-| PostgreSQL | `postgres://user:pass@host:5432/dbname` |
-| MySQL | `mysql://user:pass@host:3306/dbname` |
-| SQLite | `sqlite://path/to/database.db` |
-| SQLite (memory) | `sqlite::memory:` |
-
-## Tips & Tricks
-
-### Quick Table Exploration
+Supported patterns:
 
 ```
-# List tables, then explore schema
-Tinker> .tables
-Tinker> .schema users
-Tinker> SELECT * FROM users LIMIT 5
+Tinker> DB::table("users").get()
+-- translates to: SELECT * FROM users
+
+Tinker> DB::table("users").where("id", 1).first()
+-- translates to: SELECT * FROM users WHERE id = '1' LIMIT 1
+
+Tinker> DB::table("users").where("active", true).limit(10)
+-- translates to: SELECT * FROM users WHERE active = 'true' LIMIT 10
+
+Tinker> DB::table("users").whereIn("role", ["admin","editor"])
+-- translates to: SELECT * FROM users WHERE role IN ('admin','editor')
+
+Tinker> DB::table("users").orderBy("created_at", "desc").limit(5)
+-- translates to: SELECT * FROM users ORDER BY created_at DESC LIMIT 5
+
+Tinker> DB::table("users").count()
+-- translates to: SELECT COUNT(*) as count FROM users
+
+Tinker> DB::select("SELECT id, email FROM users WHERE id < 10")
+-- passes the string directly to the database
+
+Tinker> DB::statement("UPDATE users SET active = 1 WHERE id = 42")
+-- executes via db.execute(); returns affected row count
 ```
 
-### Check Database Connection
+Column and table names are validated against `[a-zA-Z0-9_]` before interpolation
+to prevent SQL injection through the DSL.
+
+`Cache::` entries appear in tab completion (see below) but the executor does not
+connect to the cache backend; entering a `Cache::` expression returns an
+informational message.
+
+### Raw SQL
+
+Any input that begins with a recognised SQL keyword is forwarded directly to the
+database:
 
 ```
-# Show environment and connection info
-Tinker> .env
-# Reconnect if needed
-Tinker> .reconnect
+Tinker> SELECT id, name FROM users LIMIT 5
+Tinker> INSERT INTO tags (name) VALUES ('rust')
+Tinker> PRAGMA table_info(users)
 ```
 
-### Use Query Builder for Complex Queries
+Recognised prefixes: `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`,
+`ALTER`, `SHOW`, `DESCRIBE`, `EXPLAIN`, `PRAGMA`.
 
-```
-# Instead of writing complex SQL
-Tinker> DB::table("orders")
-    .where("status", "pending")
-    .where("created_at", ">", "2024-01-01")
-    .orderBy("total", "desc")
-    .limit(10)
-    .get()
-```
+### Tab completion
 
-## Troubleshooting
+Tab completion is provided by `rustyline` via `TinkerCompleter`. Completions are
+offered for:
 
-### "No database connection"
+- Dot-commands (`.help`, `.exit`, `.tables`, `.schema`, `.databases`, `.clear`,
+  `.reconnect`, `.env`, `.history`)
+- `DB::table`, `DB::select`, `DB::insert`, `DB::update`, `DB::delete`,
+  `DB::statement`, `DB::raw`, `DB::transaction`
+- Query-builder chain methods: `.get()`, `.first()`, `.count()`, `.where(`,
+  `.whereIn(`, `.whereNull(`, `.whereNotNull(`, `.orWhere(`, `.orderBy(`,
+  `.orderByDesc(`, `.limit(`, `.offset(`, `.join(`, `.leftJoin(`, `.select(`,
+  `.distinct()`, `.groupBy(`, `.having(`, `.pluck(`, `.value(`, `.exists()`,
+  `.doesntExist()`
+- `Cache::get`, `Cache::put`, `Cache::forget`, `Cache::flush`
+- Standard SQL keywords (`SELECT`, `FROM`, `WHERE`, `JOIN`, `ORDER BY`, `LIMIT`,
+  `COUNT`, `GROUP BY`, etc.)
 
-Make sure to provide a database URL:
-```bash
-forge tinker --database=sqlite://app.db
-```
+Completions match case-insensitively on the current word.
 
-Or set the `DATABASE_URL` environment variable:
-```bash
-export DATABASE_URL=postgres://localhost/mydb
-forge tinker
-```
+### Syntax highlighting
 
-### Connection Failed
+`TinkerHighlighter` colours input as it is typed:
 
-Check your connection string format and ensure the database is running:
-```bash
-# Test connection
-psql postgres://user:pass@localhost/mydb
-```
+| Element | Colour |
+|---------|--------|
+| SQL keywords | Bold blue |
+| String literals (`'...'`, `"..."`) | Green |
+| Numeric literals | Yellow |
+| `DB::` / `Cache::` facade prefixes | Bold magenta |
+| Dot meta-commands | Bold cyan |
+| REPL prompt | Bold cyan |
 
-### Command Not Found
+### History
 
-Use `.help` to see available commands:
-```
-Tinker> .help
-```
+History is persisted to `.tinker_history` in the working directory (configurable
+via `TinkerConfig::history_file`). Entries are loaded at startup and saved on
+exit or Ctrl-D. Up/down arrow keys navigate history via rustyline's
+`DefaultHistory`. The `.history` meta-command prints the path; it does not
+display individual entries.
+
+### Known gaps in rf-tinker
+
+- **SQL result display is incomplete.** `execute_sql` calls `db.query_all()` and
+  returns the row count as a message (`"N row(s) returned. Use raw SQL with explicit
+  column selection for full output."`). The per-row JSON conversion is a placeholder
+  in the current source. Column data is not printed.
+- **`Cache::` is completion-only.** The executor does not connect to rf-cache;
+  a `Cache::` expression prints an informational message and exits.
+- **No Rust expression evaluation.** Only the `DB::` DSL and raw SQL are
+  interpreted. Arbitrary Rust (`let x = 42;`) is passed to `execute_sql`, which will
+  fail if the database rejects it.
+- **`forge tinker` is not wired to this library.** See the section above.
 
 ---
 
-## See Also
+## rf-tinker-enhanced — extended REPL
 
-- **[Quick Start](Quick-Start)** - Get started with RustForge
-- **[Features](Features)** - All RustForge features
-- **[API Documentation](API-Documentation)** - Detailed API reference
+**Tier:** beta — 8 files / ~1.4 k lines.
+
+`rf-tinker-enhanced` (`TinkerRepl`) layers persistent file-based history,
+session save/load, and a richer set of built-in helpers on top of rustyline.
+It is not currently wired to any CLI command.
+
+### Commands
+
+Commands in `rf-tinker-enhanced` are bare words (no leading dot):
+
+| Command | Aliases | What it does |
+|---------|---------|--------------|
+| `help` | `?` | Show help |
+| `exit` | `quit`, `q` | Exit the REPL |
+| `clear` | `cls` | Clear the terminal screen |
+| `history` | `hist` | Print the last 20 history entries |
+| `helpers` | — | List built-in helper functions |
+| `models` | — | Placeholder — prints "(No models loaded)" |
+| `routes` | — | Placeholder — prints "(No routes loaded)" |
+| `config <key>` | — | Read a config value set via `TinkerHelpers::set_config` |
+| `env <key>` | — | Read an environment variable |
+| `save <name>` | — | Save all commands entered this session to `~/.rustforge/sessions/<name>.json` |
+
+Any other input is classified as `Execute(code)` — the execute branch prints
+the code string and notes "Code execution not implemented - this is a demo."
+There is no Rust eval engine.
+
+### Built-in helpers
+
+`TinkerHelpers` exposes functions shown by the `helpers` command:
+
+| Helper | What it does |
+|--------|-------------|
+| `now()` | Returns the current UTC timestamp |
+| `env(key, default?)` | Reads an environment variable |
+| `config(key, default?)` | Reads a value from the in-session config map |
+| `cache_get(key)` | Gets a value from an in-memory session cache |
+| `cache_put(key, value)` | Stores a value in the in-memory session cache |
+| `db_query(sql)` | Listed in the helper table but not implemented in the executor |
+| `dd(value)` | Pretty-prints a `serde_json::Value` (dump-and-die style) |
+
+The `cache_get`/`cache_put` helpers use an in-memory `HashMap` scoped to the
+REPL session — they are not connected to `rf-cache` or Redis.
+
+### Session management
+
+Sessions are persisted to `~/.rustforge/sessions/` as JSON files. History is
+persisted to `~/.rustforge/tinker_history`. Both paths are created on first use.
+
+```
+tinker> helpers
+tinker> env DATABASE_URL
+tinker> save my_session
+-- Writes ~/.rustforge/sessions/my_session.json
+```
+
+`SessionManager` also supports `load(name)`, `list()`, and `delete(name)`.
+
+### Known gaps in rf-tinker-enhanced
+
+- **No Rust eval.** The `Execute` branch is explicitly a demo stub.
+- **`models` and `routes` are placeholder.** Both print a message that nothing
+  is loaded.
+- **Not wired to a CLI.** There is no `forge` or `foundry` subcommand that
+  starts `TinkerRepl`.
+- **`db_query` listed but not implemented** in the `execute_command` match arm.
+
+---
+
+## Using the libraries directly
+
+Add the crates as path dependencies in a workspace that includes RustForge:
+
+```toml
+[dependencies]
+rf-tinker          = { path = "path/to/RustForge/crates/rf-tinker" }
+# or
+rf-tinker-enhanced = { path = "path/to/RustForge/crates/rf-tinker-enhanced" }
+```
+
+They are workspace members of the RustForge monorepo; there are no crates.io
+releases to reference with a version string.
+
+For the full stable surface and the import pattern for application code see
+[Features.md](Features.md), [Laravel-Syntax.md](Laravel-Syntax.md), and
+[Home.md](Home.md).

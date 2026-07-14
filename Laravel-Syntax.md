@@ -1,681 +1,714 @@
-# Laravel Syntax in RustForge
+# RustForge — Laravel-Style DX Reference
 
-**New in v1.0.0**: RustForge now supports Laravel-style syntax for a familiar developer experience!
+RustForge's identity is the **Laravel-style DX layer**: terse handlers, `Model!` / `validate!`,
+global facades, and request helpers that let you write a full application in far less code than the
+explicit equivalent. Underneath that surface sits a fully **explicit Rust-native core** you can always
+reach when you want compile-time strictness.
 
-## Overview
+This page documents the DX layer — the default you write day to day.
+For the full type-level reference (function signatures, return types, crate locations) see
+[API-Documentation.md](API-Documentation.md).
+For stability tiers see [docs/TIERS.md](../TIERS.md) and [docs/STABLE_CORE.md](../STABLE_CORE.md).
 
-RustForge brings Laravel's elegant syntax to Rust, making it easy for PHP developers to transition while maintaining Rust's performance and type safety.
+---
 
-## ✅ Currently Available Features
-
-### 1. Password Hashing (`Hash` Facade)
-
-```rust
-use rf::Hash;
-
-// Hash password
-let hash = Hash::make("password123");
-
-// Verify password
-if Hash::check("password123", &hash) {
-    println!("Password correct!");
-}
-
-// Check if rehashing needed
-if Hash::needs_rehash(&hash) {
-    let new_hash = Hash::make(password);
-}
-```
-
-**Supported algorithms:**
-- BCrypt (default)
-- Argon2
-
-### 2. CSRF Protection
+## The single import
 
 ```rust
-use rf::{csrf_token, csrf_field, csrf_meta};
-
-// Generate token
-let token = csrf_token();
-
-// Generate HTML field
-let html = csrf_field();
-// Output: <input type="hidden" name="_token" value="..." />
-
-// Generate meta tag
-let meta = csrf_meta();
-// Output: <meta name="csrf-token" content="..." />
-
-// Verify token
-if verify_csrf_token(session_id, &token) {
-    // Valid!
-}
+use rf::prelude::*;
 ```
 
-### 3. Validation Rules with Pipes
+`rf::prelude` re-exports every stable DX item listed on this page. One line in your handler file is
+sufficient — no direct crate dependencies beyond `rf`, `serde`, and `tokio`.
 
-```rust
-use rf::rules;
+---
 
-let validation_rules = rules! {
-    name: required | min(3) | max(50),
-    email: required | email | unique("users"),
-    password: required | min(8),
-    age: integer | between(18, 120),
-};
-```
+## Routing
 
-**Available rules:**
-- `required`, `optional`
-- `email`, `url`, `ip`, `uuid`
-- `min(n)`, `max(n)`, `between(min, max)`
-- `alpha`, `alphanumeric`, `numeric`
-- `integer`, `string`, `boolean`
-- `date`, `before`, `after`
-- `unique("table")`, `exists("table")`
-- `in([values])`, `distinct`
-
-### 4. Route Facade
-
-```rust
-use rf::Route;
-
-// Simple routes
-Route::get("/", handler);
-Route::post("/users", handler);
-Route::put("/users/:id", handler);
-Route::delete("/users/:id", handler);
-
-// Named routes with middleware
-Route::post("/users", handler)
-    .name("users.store")
-    .middleware("auth")
-    .middleware("validate");
-
-// Route groups (with closure)
-Route::group()
-    .prefix("/api")
-    .middleware("auth")
-    .name("api.")
-    .routes(|group| {
-        group.get("/users", handler).name("users.index");
-        group.post("/posts", handler).name("posts.store");
-    });
-
-// Route groups (closure-free - easier on German keyboards!)
-Route::middleware(&["auth"])
-    .add(Route::post("/posts", handler))
-    .add(Route::put("/posts/:id", handler))
-    .add(Route::delete("/posts/:id", handler));
-
-// Shortcut: Route::protected() = middleware(&["auth"])
-Route::protected()
-    .add(Route::post("/admin/users", handler))
-    .add(Route::delete("/admin/users/:id", handler));
-
-// Shortcut: Route::api() = middleware(&["api"]) + prefix("/api")
-Route::api()
-    .add(Route::get("/users", handler))   // => /api/users
-    .add(Route::post("/users", handler)); // => /api/users
-
-// Resource routes
-Route::resource("posts", "PostController");
-
-// Redirects
-Route::redirect("/old", "/new");
-Route::view("/about", "about");
-```
-
-### 5. Eloquent-Style ORM (CRUD Macros)
-
-**New in v1.0.3**: Use simple macros for CRUD operations - no `json!()`, no `.await`!
+Register routes with free functions; the framework accumulates them on a process-global router.
 
 ```rust
 use rf::prelude::*;
 
-// Define a model
-struct User;
-impl Model for User {
-    const TABLE: &'static str = "users";
+get("/articles",         list_handler);
+post("/articles",        store_handler);
+get("/articles/{id}",   show_handler);
+put("/articles/{id}",   update_handler);
+delete("/articles/{id}", destroy_handler);
+patch("/articles/{id}", patch_handler);
+```
+
+Build the axum app at startup, wiring the `capture_request` middleware so the request globals
+(`input` / `has` / `file` / `all`) work in every handler:
+
+```rust
+fn build_app() -> axum::Router {
+    // Register routes above, then:
+    rf::global_router()
+        .build_router()
+        .layer(axum::middleware::from_fn(rf::web::capture_request))
 }
 
-async fn examples() {
-    // ✅ CLEANEST: Macro syntax (no json!, no .await visible!)
-    update!(User, 1, name = "John Doe");
-    create!(User, name = "John", email = "john@example.com");
-    let user = find!(User, 1);
-    delete!(User, 1);
-
-    // Also works: Method syntax with structs
-    #[derive(Serialize)]
-    struct NewUser { name: String, email: String }
-
-    User::create(NewUser {
-        name: "John".into(),
-        email: "john@example.com".into(),
-    }).await?;
-
-    // Also works: json! macro (backward compatible)
-    User::create(serde_json::json!({
-        "name": "John",
-        "email": "john@example.com"
-    })).await?;
-
-    // Query with filter (no r# prefix needed!)
-    let user = User::filter("email", "john@example.com").first().await?;
-
-    // More query examples
-    let admins = User::filter("role", "admin")
-        .filter("active", true)
-        .order_by("name", "asc")
-        .limit(10)
-        .get().await?;
+#[tokio::main]
+async fn main() {
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    axum::serve(listener, build_app()).await.unwrap();
 }
 ```
 
-**Available CRUD Macros:**
-
-| Macro | Syntax | Equivalent |
-|-------|--------|------------|
-| `update!` | `update!(Model, id, field = value)` | `Model::update_by_id(id, json!({...})).await` |
-| `create!` | `create!(Model, field = value)` | `Model::create(json!({...})).await` |
-| `find!` | `find!(Model, id)` | `Model::find(id).await` |
-| `delete!` | `delete!(Model, id)` | `Model::destroy(id).await` |
-
-**Benefits:**
-- **Cleanest syntax** - Just like Laravel PHP!
-- **No json! macro** - Fields use `=` syntax
-- **No .await** - Handled automatically by macro
-- **Type safety** - Compiler still catches errors
-- **Backward compatible** - Old methods still work
-
-### 6. Global Helper Functions
-
-```rust
-use rf::{redirect, back, event, __};
-
-// Redirect
-redirect("/dashboard");
-redirect().route("users.show", vec![("id", "123")]);
-
-// Go back
-back().with("error", "Something went wrong");
-
-// Events
-event(&UserCreated { user_id: 123 });
-
-// Translation
-let message = __("welcome.message");
-```
+Source: `examples/blog-slice/src/main.rs`, `examples/rest-crud-resource/src/main.rs` (Stable).
 
 ---
 
-## 🚧 Coming Soon Features
+## Request globals
 
-These features are documented but require additional fixes (see [Fixes Report](../LARAVEL_SYNTAX_FIXES_REPORT.md)):
-
-### `function!` Macro (In Development)
-
-```rust
-// Target syntax:
-Route::post("/users", function!(request: Request) {
-    request.validate(rules! {
-        email: required | email,
-        password: required | min(8),
-    });
-
-    let user = User::create(request.all());
-    redirect("/users")
-});
-```
-
-**Status**: Parameter binding needs fixes (~4-6 hours)
-
-### Request Validation
-
-```rust
-// Target syntax:
-function(request: Request) {
-    let validated = request.validate(rules! {
-        name: required | min(3),
-        email: required | email | unique("users"),
-    });
-
-    let user = User::create(validated);
-}
-```
-
-**Status**: Integration needs completion (~2-3 hours)
-
-### Model Macro
-
-```rust
-#[model]
-pub struct User {
-    // id, created_at, updated_at automatically added
-    pub name: String,
-    pub email: String,
-
-    #[hidden]
-    pub password: String,
-}
-```
-
-**Status**: Works but needs duplicate definition fixes (~2-3 hours)
-
----
-
-## Comparison: Laravel vs RustForge
-
-### Route Definition
-
-**Laravel:**
-```php
-Route::post('/users', function (Request $request) {
-    $request->validate([
-        'email' => 'required|email',
-        'password' => 'required|min:8',
-    ]);
-
-    $user = User::create($request->all());
-    return redirect('/users');
-});
-```
-
-**RustForge (Current):**
-```rust
-Route::post("/users", |req| {
-    let hash = Hash::make(&req.password);
-    let user = User::create(req.data);
-    redirect("/users")
-});
-```
-
-**RustForge (Target with function! macro):**
-```rust
-Route::post("/users", function!(request: Request) {
-    request.validate(rules! {
-        email: required | email,
-        password: required | min(8),
-    });
-
-    let user = User::create(request.all());
-    redirect("/users")
-});
-```
-
-### Password Hashing
-
-**Laravel:**
-```php
-$hash = Hash::make('password');
-Hash::check('password', $hash);
-```
-
-**RustForge:** ✅ **Identical!**
-```rust
-let hash = Hash::make("password");
-Hash::check("password", &hash);
-```
-
-### Validation
-
-**Laravel:**
-```php
-$request->validate([
-    'email' => 'required|email',
-    'age' => 'required|integer|between:18,120',
-]);
-```
-
-**RustForge:** ✅ **Almost identical!**
-```rust
-request.validate(rules! {
-    email: required | email,
-    age: required | integer | between(18, 120),
-});
-```
-
----
-
-## Examples
-
-### Complete Working Example
-
-See [`examples/laravel-syntax-simple`](../../examples/laravel-syntax-simple) for a fully working demonstration:
-
-```bash
-cargo run --bin simple
-```
-
-**Output:**
-```
-✅ Hash works!
-✅ CSRF token works!
-✅ Validation rules work!
-✅ Routes registered: 8
-✅ All Laravel-syntax features work!
-```
-
-### Blog Application (In Progress)
-
-See [`examples/laravel-syntax-complete`](../../examples/laravel-syntax-complete) for a comprehensive blog application showcasing:
-- User authentication
-- Post CRUD operations
-- Comment system
-- Admin panel
-- Validation
-- Middleware
-
-**Note**: This example requires fixes to be fully functional.
-
----
-
-## Migration from Standard Rust/Axum Syntax
-
-### Before: Axum-Style
-
-```rust
-async fn create_user(
-    Extension(db): Extension<Arc<DatabaseConnection>>,
-    ValidatedJson(data): ValidatedJson<CreateUserRequest>,
-) -> Result<Json<User>, AppError> {
-    let user = User::create(&db, data)?;
-    Ok(Json(user))
-}
-
-let app = Router::new()
-    .route("/users", post(create_user))
-    .layer(Extension(db));
-```
-
-### After: Laravel-Style
-
-```rust
-Route::post("/users", function!(request: Request) {
-    let validated = request.validate(rules! {
-        name: required | min(3),
-        email: required | email,
-    });
-
-    let user = User::create(validated);
-    Response::json(user)
-})
-.middleware("auth");
-```
-
-**Benefits:**
-- **50% less code**
-- **No explicit async/await**
-- **Familiar syntax for Laravel developers**
-- **Same performance** (zero-cost abstraction)
-
----
-
-## Installation & Setup
-
-### 1. Add Dependencies
-
-```toml
-[dependencies]
-rf = "1.0"
-```
-
-### 2. Import in Your Code
+Once `capture_request` is in the router layer, you can read the current request from any handler
+with no function argument:
 
 ```rust
 use rf::prelude::*;
-// Or specific imports:
-// use rf::{Route, Hash, csrf_token, redirect, rules, Request};
-```
 
-### 3. Start Using!
+async fn store() -> impl axum::response::IntoResponse {
+    // Read a body or query field (coerces "2" -> 2 for numeric types).
+    let title: Option<String> = input("title");
+    let page:  Option<usize>  = input("page");   // "?page=2" -> Some(2)
+    let id:    i64            = input("id").unwrap_or(0);  // path param
 
-```rust
-fn main() {
-    // Hash passwords
-    let hash = Hash::make("password");
+    // Check presence (does not consume the value).
+    if has("draft") { /* field was present */ }
 
-    // Define routes
-    Route::get("/", |_| { "Hello!" });
+    // Access an uploaded file.
+    let avatar = file("avatar"); // Option<UploadedFile>
 
-    // Validate
-    let rules = rules! {
-        email: required | email,
-    };
+    // All fields as a map.
+    let fields = all(); // HashMap<String, serde_json::Value>
+
+    json(serde_json::json!({ "ok": true }))
 }
 ```
+
+**Runtime caveat:** `input` / `has` / `file` / `all` read a **per-request task-local** that is
+populated by the `capture_request` middleware. Called outside a `capture_request`-wrapped handler
+they return `None` / `false` / empty map **silently** — the compiler cannot catch this. Always wire
+`capture_request` and cover the risk with integration tests. See
+[API_PHILOSOPHY.md](../API_PHILOSOPHY.md) for a full discussion.
 
 ---
 
-## Performance
+## ORM — Model! macro and CRUD
 
-All Laravel-style syntax features are **zero-cost abstractions**:
+### Declaring a model
 
-- **Macros expand at compile-time** (no runtime overhead)
-- **Hash operations** use the same underlying bcrypt/argon2
-- **Route registration** is identical performance to Axum
-- **Validation** compiles to native Rust code
+```rust
+use rf::prelude::*;
 
-**Benchmarks:**
-- Route registration: <1ms
-- Hash::make(): ~100ms (BCrypt, configurable)
-- Validation: <1µs per field
+// Concise form — field types default to String.
+Model!(Post: title, body);
+
+// Explicit form — use when you need non-String types.
+Model!(Post {
+    title:   String,
+    body:    String,
+    user_id: i64,
+});
+
+// With relations.
+Model!(Article {
+    title:    String,
+    body:     String,
+    author_id: i64,
+    belongsTo author: Author,
+});
+
+// With built-in scopes.
+Model!(Task {
+    title:   String,
+    status:  String,
+    scope open: where("status", "open"),
+});
+```
+
+`Model!` generates the entity struct, a `create` DTO, a table mapping (plural snake-case table
+name), and a `Model` trait implementation. Every field maps to a real database column.
+
+### CRUD macros
+
+```rust
+// INSERT — returns Result<serde_json::Value, String>.
+// The returned Value includes the auto-assigned `id` field.
+let post = create!(Post, title = "Hello", body = "World")?;
+let post_id = post["id"].as_i64().unwrap();
+
+// SELECT by PK — returns Result<Option<serde_json::Value>, String>.
+let post = find!(Post, post_id)?;  // None if not found
+
+// UPDATE by PK — returns Result<usize, String> (affected rows).
+let affected = update!(Post, post_id, title = "Updated")?;
+if affected == 0 { /* row not found */ }
+
+// DELETE by PK — returns Result<usize, String> (affected rows).
+let deleted = delete!(Post, post_id)?;
+if deleted == 0 { /* row not found */ }
+```
+
+The `create!` / `update!` / `delete!` macros generate parameterised SQL. The `update!` and `delete!`
+macros return the number of affected rows so you can distinguish "not found" (0) from success (>0).
+
+### Eloquent-style methods
+
+In addition to the macros, generated models expose Eloquent-style async methods:
+
+```rust
+// SELECT all rows.
+let posts = Post::all().await?;  // Vec<Post>
+
+// SELECT by PK.
+let post = Post::find(42).await?;  // Option<Post>
+
+// Eager-load relations (N+1-free batched load).
+let articles = Article::with(&["author"]).get().await?;
+let article  = Article::with(&["author"]).r#where("id", id).get().await?;
+
+// Paginate.
+let page = Task::paginate(10, 1).await?;  // PaginatedResult { data, total, per_page, ... }
+
+// Named scope.
+let open_tasks = Task::open().get().await?;
+```
+
+### Database backends
+
+The ORM macros and `DB` facade run on **SQLite** (default, in-memory or file path) or **Postgres**.
+The backend is selected by `DATABASE_URL`:
+
+| `DATABASE_URL` value | Backend |
+|---|---|
+| Absent / empty | In-memory SQLite (rusqlite) — data lost on exit |
+| A file path | Persistent SQLite file |
+| `postgres://...` or `postgresql://...` | Postgres via sqlx PgPool |
+
+```sh
+cargo run -p my-app                                    # in-memory SQLite
+DATABASE_URL=./app.db cargo run -p my-app              # SQLite file
+DATABASE_URL=postgres://user:pass@localhost/db cargo run -p my-app  # Postgres
+```
+
+**Postgres caveats:**
+- The primary key column must be named `id` (the framework convention; `RETURNING id` is appended
+  on INSERT).
+- `NUMERIC`/`DECIMAL` columns are not decoded to JSON yet — cast to `TEXT` or `FLOAT8` in the
+  query.
 
 ---
 
-## Roadmap
+## DB query builder
 
-### Phase 1: Core Syntax ✅ (Complete)
-- ✅ Hash facade
-- ✅ CSRF protection
-- ✅ Validation rules macro
-- ✅ Route facade
-- ✅ Global helpers
+For queries that go beyond the CRUD macros, use the `DB` facade directly:
 
-### Phase 2: Advanced Features 🚧 (In Progress)
-- 🚧 `function!` macro (needs fixes)
-- 🚧 Request integration
-- 🚧 Response types
-- 🚧 Controller macro
-
-### Phase 3: Laravel Helper Macros ✅ (Complete - v1.0.4)
-
-**New syntax simplifications that solve common developer pain points!**
-
-#### `routes!` Macro (Solves German Keyboard `||` Problem!)
 ```rust
-use rf::routes;
+use rf::prelude::*;
 
-routes! {
-    get "/posts" => post_controller::index,
-    post "/posts" => post_controller::store,
+// Raw DDL / DML (idempotent migrations).
+DB::statement("CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, title TEXT)")
+    .expect("migration");
 
-    middleware ["auth"] {
-        get "/profile" => profile_controller::show,
-        put "/profile" => profile_controller::update,
-    }
-
-    prefix "/api/v1" {
-        get "/users" => api::users::index,
-        post "/users" => api::users::store,
-    }
-}
-```
-
-#### `migration!` Macro (50+ Lines → Few Lines!)
-```rust
-use rf::migration;
-
-migration! {
-    create_users_table {
-        id: bigint primary autoincrement,
-        email: string(255) unique,
-        name: string(100) not_null,
-        password: string(255),
-        created_at: timestamp default_now,
-        updated_at: timestamp nullable,
-    }
-}
-
-migration! {
-    add_role_to_users {
-        add role: string(50) default "user",
-        add is_admin: boolean default false,
-        drop temporary_field,
-    }
-}
-```
-
-#### `request!` Macro (Form Validation)
-```rust
-use rf::request;
-
-request! {
-    CreateUser {
-        email: email,
-        name: length(3, 50),
-        password: length(8) + uppercase + number,
-        age: range(18, 120) | optional,
-    }
-}
-
-// Usage:
-let request = CreateUser { ... };
-request.validate()?;
-```
-
-#### `send_mail!` Macro
-```rust
-use rf::send_mail;
-
-// Simple email
-send_mail!(to = "user@example.com", subject = "Welcome!", body = "Hello!");
-
-// With template and queue
-send_mail!(
-    to = "user@example.com",
-    subject = "Order Confirmation",
-    template = "emails.order",
-    data = order_data,
-    queue,
-);
-```
-
-#### `dispatch!` Macro (Event Dispatching)
-```rust
-use rf::dispatch;
-
-// Named event with fields
-dispatch!(user.registered, user_id = 1, email = "john@example.com");
-
-// Delayed dispatch
-dispatch!(order.shipped, order_id = 123, delay = 3600);
-```
-
-#### `job!` Macro (Background Jobs)
-```rust
-use rf::job;
-
-job! {
-    SendWelcomeEmail(to: String, name: String) {
-        Mail::to(&self.to)
-            .subject("Welcome!")
-            .body(&format!("Hello {}!", self.name))
-            .send()
-            .await
-    }
-
-    retries = 3,
-    timeout = 300,
-}
-
-// Dispatch the job:
-SendWelcomeEmail::new("user@example.com".into(), "John".into())
-    .dispatch()
+// Fluent builder — returns Vec<serde_json::Value>.
+let rows = DB::table("posts")
+    .r#where("user_id", user_id)
+    .order_by("created_at", "desc")
+    .limit(20)
+    .get()
     .await?;
+
+// Search with LIKE (safe: escapes %, _, \ in the user term).
+let results = DB::table("posts")
+    .where_like_escaped("title", &search_term)
+    .get()
+    .await?;
+
+// First row or None.
+let post = DB::table("posts").r#where("id", id).first().await?;
+
+// Raw SELECT with positional parameters.
+let rows = DB::select(
+    "SELECT id, email FROM users WHERE email = ?",
+    &[serde_json::Value::String(email.clone())],
+)?;
+
+// Raw INSERT.
+DB::insert(
+    "INSERT INTO files (path, filename) VALUES (?, ?)",
+    &[serde_json::Value::String(path), serde_json::Value::String(name)],
+)?;
+
+// Check which backend is active.
+let is_pg = DB::connection_name().starts_with("postgres");
+
+// Switch to a different URL at runtime.
+DB::connection("postgres://user:pass@host/db")?;
 ```
 
-#### Enhanced `cache!` Macro (Remember Pattern)
+Source: `examples/reference-app/src/main.rs`, `examples/taskflow/src/main.rs` (Stable).
+
+---
+
+## Validation
+
+### Inline `validate!` DSL
+
+Use `validate!` inside a handler to short-circuit with a 422 on bad input:
+
 ```rust
-use rf::cache;
+use rf::prelude::*;
+use axum::http::StatusCode;
 
-// Remember pattern - cache result of closure
-let users = cache!(remember: "users", 3600, || User::all());
+async fn store() -> impl axum::response::IntoResponse {
+    if validate! {
+        title:     string.max(200),
+        body:      string,
+        author_id: int.min(1),
+        age:       int.between(18, 120),
+        email:     email,
+        website:   url.optional,
+        avatar:    image.max(mb(5)).min(kb(100)),  // upload constraints
+    }.is_err() {
+        return json(serde_json::json!({ "error": "validation failed" }))
+            .status(StatusCode::UNPROCESSABLE_ENTITY);
+    }
 
-// Remember forever
-let config = cache!(remember_forever: "app_config", || load_config());
+    let title: String = input("title").unwrap_or_default();
+    // ... proceed with valid data
+    json(serde_json::json!({ "ok": true })).status(StatusCode::CREATED)
+}
 ```
 
-### Phase 4: Full Parity 📋 (Planned)
-- 📋 Advanced Blade-like templates
-- 📋 Resource controllers with scaffold
+The type prefix (`string`, `int`, `email`, `image`, `file`, ...) resolves ambiguity between
+string-length and numeric-value modifiers. The macro reads from the `capture_request` task-local.
 
----
+**Built-in rules (selection):** `string`, `int`, `float`, `boolean`, `email`, `url`, `uuid`,
+`date`, `min(N)`, `max(N)`, `between(lo, hi)`, `required`, `optional`, `nullable`, `confirmed`,
+`in`, `not_in`, `regex`, `alpha`, `alpha_num`, `numeric`, `json`, `image`, `file`,
+`mimes`, `max_file_size`, `kb(N)`, `mb(N)`.
 
-## Troubleshooting
+### Per-field `@` rules in `Model!`
 
-### Common Issues
+Add `validated` to a `Model!` declaration and attach `@` rules per field. The generated DTO then
+implements `rf_validation::Validate`, making it usable with the `ValidatedJson` extractor:
 
-#### "function! macro not found"
-Make sure you have the latest version:
-```toml
-
-```
-
-#### "cannot find value `request` in this scope"
-The `function!` macro is still in development. Use regular closures:
 ```rust
-Route::post("/users", |req| { ... });
+use rf::prelude::*;
+use rf_validation::ValidatedJson;
+
+Model!(User {
+    validated,
+    username: String @ min(3) max(20) alphanumeric,
+    email:    String @ email message("Please enter a valid email address"),
+    password: String @ min(8),
+    zipcode:  String @ regex("^\\d{5}$"),
+});
+
+// ValidatedJson validates before the handler body runs.
+// Invalid body -> 422 with per-field errors map; the handler body is never entered.
+async fn signup(ValidatedJson(dto): ValidatedJson<CreateUser>) -> impl axum::response::IntoResponse {
+    (axum::http::StatusCode::CREATED, axum::Json(serde_json::json!({
+        "username": dto.username,
+        "email":    dto.email,
+    })))
+}
 ```
 
-#### Hash verification fails
-Ensure you're using the same algorithm:
+Available `@` rules: `min(N)`, `max(N)`, `email`, `url`, `uuid`, `ip`, `regex("…")`,
+`alpha`, `alphanumeric`, `starts_with("…")`, `ends_with("…")`, `range(lo, hi)`,
+`message("…")` (custom error text override).
+
+### 422 error shape
+
+Both paths produce the same structured JSON on failure:
+
+```json
+{
+  "errors": {
+    "email":    [{ "code": "email",   "message": "Please enter a valid email address" }],
+    "password": [{ "code": "min",     "message": "must be at least 8 characters" }]
+  }
+}
+```
+
+Source: `examples/validated-signup/src/main.rs`, `examples/rest-crud-resource/src/main.rs` (Stable).
+
+---
+
+## Auth facade and JWT middleware
+
+### Protecting routes
+
+The preferred pattern is `require_auth_with` (when `JwtManager` lives in app state) or
+`require_auth` (when injected as an `Extension`):
+
 ```rust
-// Both must use BCrypt or both must use Argon2
-let hash = Hash::make_with("pass", HashAlgorithm::Bcrypt);
-Hash::check_with("pass", &hash, HashAlgorithm::Bcrypt);
+use rf_auth::{require_auth_with, Claims, JwtManager, PasswordHasher};
+use std::sync::Arc;
+
+let jwt = Arc::new(JwtManager::new("your-secret-min-32-characters")?);
+
+// Protected routes — route_layer ensures auth runs before body extraction.
+// A missing/invalid/expired JWT returns JSON 401 before the handler body runs.
+let protected = axum::Router::new()
+    .route("/me",           axum::routing::get(me_handler))
+    .route("/posts",        axum::routing::post(create_handler))
+    .route("/posts/{id}",   axum::routing::delete(delete_handler))
+    .route_layer(axum::middleware::from_fn(require_auth_with(jwt.clone())));
+```
+
+`require_auth` / `require_auth_with` both:
+1. Read the `Authorization: Bearer <jwt>` header (headers only — never the body).
+2. Validate the token signature and expiry via `JwtManager`.
+3. On success, open a fresh per-request auth scope and inject `Extension<Claims>`.
+4. On failure, short-circuit with a JSON 401 before any body extractor runs.
+
+### Reading the authenticated user
+
+```rust
+use rf_auth::Claims;
+use axum::extract::Extension;
+
+// Option 1: Extension<Claims> extractor (explicit, compile-time safe).
+async fn me_handler(Extension(claims): Extension<Claims>) -> impl axum::response::IntoResponse {
+    json(serde_json::json!({
+        "user_id": claims.user_id,
+        "email":   claims.sub,
+        "roles":   claims.roles,
+    }))
+}
+
+// Option 2: Auth facade (DX, task-local — requires require_auth middleware in stack).
+use rf::prelude::*;
+
+async fn profile() -> impl axum::response::IntoResponse {
+    if Auth::check() {
+        let user = Auth::user();   // Option<serde_json::Value>
+        let id   = Auth::id();     // Option<i64>
+        json(user.unwrap_or_default())
+    } else {
+        json(serde_json::json!({ "error": "unauthenticated" }))
+            .status(axum::http::StatusCode::UNAUTHORIZED)
+    }
+}
+```
+
+`Auth::user()` returns `None` outside a `require_auth` / `require_auth_with` scope. The `Extension<Claims>` form is compile-time safe and is the explicit-core alternative.
+
+### Issuing JWT tokens
+
+```rust
+use rf_auth::{Claims, JwtManager};
+
+let jwt = JwtManager::new("your-secret-min-32-characters")?;
+
+// 24-hour token with roles.
+let claims = Claims::new(user_id as i32, email.clone(), vec!["user".to_string()], 24);
+let token  = jwt.generate_token(&claims)?;
+```
+
+### Password hashing
+
+```rust
+use rf::Hash;  // re-export of rf_global_helpers::Hash (bcrypt, simple API)
+
+let hash  = Hash::make("password123");     // String
+let valid = Hash::check("password123", &hash); // bool
+
+// Fine-grained bcrypt with cost control (from rf-auth):
+use rf_auth::PasswordHasher;
+
+let hasher = PasswordHasher::bcrypt(12)?;
+let hash   = hasher.hash("password123")?;
+let ok     = hasher.verify_timing_safe("password123", &hash)?;
+```
+
+Source: `examples/reference-app/src/main.rs` (Stable).
+
+---
+
+## Cache facade
+
+The default backend is `MemoryCache` (zero-config, in-process). Switching to Redis requires
+configuring the global manager at startup (see API-Documentation.md).
+
+```rust
+use rf::prelude::*;
+
+// Store with TTL (accepts u64 seconds or Duration).
+Cache::put("posts:list", posts_value, 60u64)?;
+
+// Retrieve (turbofish the expected type).
+let cached: Option<serde_json::Value> = Cache::get::<serde_json::Value>("posts:list")?;
+
+// Cache-aside pattern.
+let users = Cache::remember("users:all", 300u64, || async {
+    Ok(User::all().await?)
+})?;
+
+// Store forever.
+Cache::forever("settings", settings_value)?;
+
+// Atomic check-and-set (returns true if the key was absent).
+let added = Cache::add("lock:export", "1", 30u64)?;
+
+// Delete one key.
+Cache::forget("posts:list")?;
+
+// Flush everything.
+Cache::flush()?;
+
+// Check presence.
+if Cache::has("posts:list")? { /* ... */ }
+
+// Pull (get + delete atomically).
+let value: Option<String> = Cache::pull::<String>("temp_key")?;
+
+// Counters.
+Cache::increment("request_count", 1)?;
+Cache::decrement("request_count", 1)?;
+```
+
+Source: `examples/reference-app/src/main.rs`, `examples/facades-demo/src/main.rs` (Stable).
+
+---
+
+## Mail facade
+
+The default transport is `FileMailer` (writes `.eml` files to `$MAIL_MAILBOX` or
+`/tmp/rustforge-mailbox`). Set `SMTP_HOST` to use real SMTP.
+
+```rust
+use rf::prelude::*;
+use rf_mail::{Address, MailBuilder, Mailable};
+
+// Implement Mailable to describe a message.
+struct WelcomeMail { to: String, name: String }
+
+impl Mailable for WelcomeMail {
+    fn build(&self) -> MailBuilder {
+        MailBuilder::new()
+            .from(Address::new("noreply@example.com"))
+            .to(Address::new(&self.to))
+            .subject("Welcome!")
+            .text(format!("Welcome, {}!", self.name))
+    }
+}
+
+// Send via the synchronous facade (no .await).
+Mail::send(WelcomeMail { to: "user@example.com".into(), name: "Alice".into() })?;
+
+// Recipient-first builder form.
+Mail::to("user@example.com").send(WelcomeMail {
+    to: "user@example.com".into(),
+    name: "Bob".into(),
+})?;
+```
+
+Source: `examples/reference-app/src/main.rs`, `docs/COOKBOOK.md` recipe 10 (Stable).
+
+---
+
+## Storage facade
+
+The default backend is `MemoryStorage` (in-process). Local-filesystem and S3 are also available.
+
+```rust
+use rf::prelude::*;
+
+// Write bytes.
+Storage::put("uploads/avatar.png", bytes)?;
+
+// Read bytes.
+let data: Vec<u8> = Storage::get("uploads/avatar.png")?;
+
+// Delete.
+Storage::delete("uploads/avatar.png")?;
+
+// Check existence.
+if Storage::exists("uploads/avatar.png") { /* ... */ }
+
+// Public URL for the stored path.
+let url = Storage::url("uploads/avatar.png")?;
+```
+
+Source: `examples/reference-app/src/main.rs` (Stable).
+
+---
+
+## Queue and background jobs
+
+The in-process path (`rf-queue` / `MemoryQueue`) requires no external services. For
+Redis-backed production workers use `rf-jobs` (also stable, requires live Redis).
+
+```rust
+use async_trait::async_trait;
+use rf_queue::{Job, Jobs, MemoryQueue, Queue, QueueError, Worker};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+// 1. Define a job.
+#[derive(Serialize, Deserialize, Clone)]
+struct SendWelcomeJob { email: String }
+
+#[async_trait]
+impl Job for SendWelcomeJob {
+    async fn handle(&self) -> Result<(), QueueError> {
+        println!("sending welcome to {}", self.email);
+        Ok(())
+    }
+    fn job_type(&self) -> &'static str { "send_welcome" }
+}
+
+// 2. At startup: install the global queue and start a background worker.
+let queue: Arc<dyn Queue> = Arc::new(MemoryQueue::new());
+Jobs::set_queue(queue.clone());
+
+let worker = Worker::new(queue).register::<SendWelcomeJob>();
+tokio::spawn(async move { worker.start().await.ok(); });
+
+// 3. Dispatch from anywhere (no queue handle needed at the call site).
+Jobs::dispatch(SendWelcomeJob { email: "user@example.com".into() })?;
+
+// Or directly on the job (also sync, no .await):
+SendWelcomeJob { email: "user@example.com".into() }.dispatch_now()?;
+```
+
+Source: `examples/jobs-offline/src/main.rs`, `examples/reference-app/src/main.rs` (Stable).
+
+---
+
+## Event facade
+
+```rust
+use rf::prelude::*;  // Event re-exported as rf_events::EventFacade
+
+// Register a listener (process-global, sync).
+Event::listen("user.created", |data: &serde_json::Value| {
+    println!("user created: {:?}", data);
+});
+
+// Dispatch (sync).
+Event::dispatch("user.created", serde_json::json!({ "id": 42, "email": "u@example.com" }))?;
+
+// Check and clean up.
+if Event::has_listeners("user.created") { /* ... */ }
+Event::forget("user.created");
 ```
 
 ---
 
-## Contributing
+## Response helpers
 
-Want to help complete the Laravel syntax implementation? See:
-- [Fixes Report](../LARAVEL_SYNTAX_FIXES_REPORT.md) - Prioritized fixes needed
-- [GitHub Issues](https://github.com/Chregu12/RustForge/issues)
+```rust
+use rf::prelude::*;
+use axum::http::StatusCode;
 
-**Priority fixes:**
-1. `function!` macro parameter binding (4-6 hours)
-2. Missing validation rules (2-3 hours)
-3. Response type system (3-4 hours)
+// JSON response (any Serialize value).
+json(serde_json::json!({ "id": 1 }))
 
----
+// Set status code.
+json(data).status(StatusCode::CREATED)
 
-## Additional Resources
+// No-body responses.
+Response::no_content()  // 204
 
-- **[Quick Start Guide](../LARAVEL_SYNTAX_QUICK_START.md)** - Get started in 5 minutes
-- **[Full Documentation](../LARAVEL_SYNTAX.md)** - Complete feature reference
-- **[Fixes Report](../LARAVEL_SYNTAX_FIXES_REPORT.md)** - Technical details on issues
-- **[Examples](../../examples/laravel-syntax-simple)** - Working code samples
+// HTML view (renders resources/views/<name>.blade.html).
+view("posts.index", context)
 
----
+// Redirect.
+redirect("/dashboard")
 
-## FAQ
-
-### Q: Will this affect existing Axum-style code?
-**A:** No! Laravel syntax is 100% opt-in. Existing code continues to work unchanged.
-
-### Q: Is there a performance penalty?
-**A:** No! All macros expand at compile-time. Runtime performance is identical.
-
-### Q: When will `function!` macro be fixed?
-**A:** Estimated 4-6 hours of development. See [Fixes Report](../LARAVEL_SYNTAX_FIXES_REPORT.md) for details.
-
-### Q: Can I mix Laravel and Axum syntax?
-**A:** Yes! You can gradually migrate route by route.
+// Redirect to previous page.
+back()
+```
 
 ---
 
-*Last updated: December 24, 2025*
+## Error handling
+
+```rust
+use rf::prelude::*;
+
+// AppResult<T> = Result<T, AppError>. Use as a handler return type for ?-propagation.
+async fn show_post(axum::extract::Path(id): axum::extract::Path<i64>)
+    -> rf_core::AppResult<impl axum::response::IntoResponse>
+{
+    let post = find!(Post, id)?
+        .or_404()?;   // Option<T>::or_404() converts None to AppError::NotFound -> 404
+    Ok(json(post))
+}
+
+// AppError variants render RFC 7807 JSON automatically:
+// AppError::NotFound { resource }  -> 404
+// AppError::Unauthorized           -> 401
+// AppError::Forbidden { reason }   -> 403
+// AppError::BadRequest { message } -> 400
+// AppError::Validation(_)          -> 422
+// AppError::Conflict { message }   -> 409
+// AppError::Internal(_)            -> 500
+```
+
+---
+
+## Helpers
+
+```rust
+use rf::prelude::*;
+
+// Password hashing (bcrypt, simple API).
+let hash  = Hash::make("password");
+let valid = Hash::check("password", &hash);
+
+// CSRF.
+let token = csrf_token();   // UUID v4 string
+let field = csrf_field();   // HTML hidden-input string
+
+// Laravel-style Collection.
+let names: Vec<String> = collect(users.iter())
+    .map(|u| u.name.clone())
+    .filter(|n| !n.is_empty())
+    .to_vec();
+```
+
+---
+
+## Explicit-core alternative (when to drop down)
+
+The DX layer's globals are silent at runtime when middleware is absent. For library code,
+background tasks, CLI tools, or handlers where you want a compile-time guarantee of field
+presence, drop to the explicit core:
+
+```rust
+use rf_request::extractors::RequestExtractor;
+
+// Compiler knows exactly what this handler needs — no ambient state.
+async fn create(RequestExtractor(req): RequestExtractor)
+    -> axum::response::Result<impl axum::response::IntoResponse>
+{
+    let title: String = req.require("title")?;  // compile-time typed, ?-propagated
+    let body:  String = req.require("body")?;
+    Ok(axum::Json(serde_json::json!({ "ok": true })))
+}
+```
+
+Or mix: use `ValidatedJson<T>` for compile-time body validation while keeping `input("page")` for
+optional query params. The `capture_request` middleware re-inserts the body so both can read the
+same request. See [API_PHILOSOPHY.md](../API_PHILOSOPHY.md) for the full two-layer framing.
+
+---
+
+## See also
+
+- [API-Documentation.md](API-Documentation.md) — reference-style page (types, signatures, crate locations)
+- [docs/STABLE_CORE.md](../STABLE_CORE.md) — the v1 API contract and full entry-point table
+- [docs/API_PHILOSOPHY.md](../API_PHILOSOPHY.md) — two-layer framing and honest trade-offs
+- [docs/TIERS.md](../TIERS.md) — maturity tiers for every crate
+- [docs/COOKBOOK.md](../COOKBOOK.md) — task-oriented recipes with CI-verified snippets
+- `examples/reference-app/` — the flagship app (auth + CRUD + cache + storage + queue + mail + health)
+- `examples/blog-slice/` — minimal vertical slice
+- `examples/rest-crud-resource/` — five-verb CRUD with relations
+- `examples/validated-signup/` — `ValidatedJson` + `@` DSL end-to-end

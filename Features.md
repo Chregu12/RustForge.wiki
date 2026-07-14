@@ -1,1478 +1,737 @@
 # Features
 
-RustForge provides 100% Laravel 12 feature parity, bringing the elegant Laravel developer experience to Rust. This page provides a comprehensive overview of all features.
+This page lists RustForge's capabilities grouped by area, each tagged with its
+maturity tier per [docs/TIERS.md](../../TIERS.md):
 
-## Table of Contents
+| Tag | Meaning |
+|-----|---------|
+| **[stable]** | v1 API contract. No breaking changes without a major-version bump. CI-tested or probe-verified. |
+| **[beta]** | Real implementation; documented gaps or not exhaustively integration-tested. API may shift in minor versions. |
+| **[experimental]** | Excluded from `default-members` and the 1.0 supported surface. No SemVer guarantee. |
 
-- [Laravel Helper Macros (Phase 23)](#laravel-helper-macros-phase-23)
-- [ORM & Database](#orm--database)
-- [Authentication & Authorization](#authentication--authorization)
-- [HTTP & Routing](#http--routing)
+The **34 stable crates** form the v1 surface. See [docs/STABLE_CORE.md](../../STABLE_CORE.md)
+for the complete entry-point inventory and [docs/TIERS.md](../../TIERS.md) for the full
+crate-by-crate roster.
+
+---
+
+## Table of contents
+
+- [Single import and prelude](#single-import-and-prelude)
+- [HTTP and routing](#http-and-routing)
+- [Request globals and response helpers](#request-globals-and-response-helpers)
 - [Validation](#validation)
-- [Caching](#caching)
-- [Queue & Jobs](#queue--jobs)
-- [Events & Listeners](#events--listeners)
-- [Mail System](#mail-system)
-- [File Storage](#file-storage)
-- [Broadcasting](#broadcasting)
-- [Rate Limiting](#rate-limiting)
-- [Internationalization](#internationalization-i18n)
+- [ORM and database](#orm-and-database)
+- [Authentication](#authentication)
+- [Cache](#cache)
+- [Queue and background jobs](#queue-and-background-jobs)
+- [Mail](#mail)
+- [File storage](#file-storage)
+- [Events](#events)
+- [WebSocket broadcast](#websocket-broadcast)
+- [Rate limiting and security middleware](#rate-limiting-and-security-middleware)
+- [Internationalization](#internationalization)
+- [Health and observability](#health-and-observability)
+- [Notifications](#notifications)
+- [Error handling](#error-handling)
+- [Configuration](#configuration)
+- [Helpers and collections](#helpers-and-collections)
+- [CLI (forge)](#cli-forge)
+- [Templates and views](#templates-and-views)
 - [GraphQL](#graphql)
-- [Health Checks](#health-checks)
-- [Audit Logging](#audit-logging)
-- [Tinker REPL](#tinker-repl)
-- [CLI Commands](#cli-commands)
-- [Service Container](#service-container)
-- [Testing](#testing)
+- [OAuth and social login](#oauth-and-social-login)
+- [AI and vector search](#ai-and-vector-search)
+- [Testing utilities](#testing-utilities)
+- [Task scheduling](#task-scheduling)
+- [Browser testing](#browser-testing)
+- [Service container](#service-container)
+- [Experimental crates](#experimental-crates)
 
 ---
 
-## Laravel Helper Macros (Phase 23)
+## Single import and prelude
 
-Phase 23 introduces powerful Laravel-style helper macros that make RustForge development even more elegant and productive.
-
-### Features
-
-- **routes! macro**: Define routes without `||` syntax (German keyboard friendly)
-- **migration! macro**: Database migrations with clean DSL
-- **request! macro**: Form validation with automatic rules
-- **CRUD macros**: `update!`, `create!`, `find!`, `delete!` without json! or .await
-- **send_mail! macro**: Quick email sending
-- **dispatch! macro**: Event dispatching made simple
-- **job! macro**: Define background jobs with retries
-- **cache! macro**: Enhanced caching with remember pattern
-
-### routes! Macro
-
-Define routes without closure syntax, solving the German keyboard `||` problem:
+**[stable]** — crates: `rf`, `rustforge`, `rf-facades`
 
 ```rust
-use rf::routes;
-
-routes! {
-    // Simple routes
-    get "/posts" => post_controller::index,
-    post "/posts" => post_controller::store,
-    get "/posts/{id}" => post_controller::show,
-    put "/posts/{id}" => post_controller::update,
-    delete "/posts/{id}" => post_controller::destroy,
-
-    // With middleware
-    middleware ["auth"] {
-        get "/profile" => profile_controller::show,
-        put "/profile" => profile_controller::update,
-    }
-
-    // With prefix
-    prefix "/api/v1" {
-        get "/users" => api::users::index,
-        post "/users" => api::users::store,
-    }
-
-    // Combined
-    prefix "/admin" {
-        middleware ["auth", "admin"] {
-            get "/dashboard" => admin::dashboard,
-            get "/users" => admin::users::index,
-        }
-    }
-}
+use rf::prelude::*;
 ```
 
-### migration! Macro
+One `use` statement brings all stable facades, macros, and helpers into scope.
+No additional direct crate dependencies beyond `rf`, `serde`, and `tokio` are needed
+for typical handler files.
 
-Define database migrations with clean, Laravel-style DSL:
-
+Available module groupings:
 ```rust
-use rf::migration;
-
-migration! {
-    create_table users {
-        id: primary,
-        email: string unique,
-        name: string,
-        password: string,
-        age: integer nullable,
-        active: boolean default(true),
-        timestamps,
-    }
-}
-
-migration! {
-    create_table posts {
-        id: primary,
-        user_id: integer,
-        title: string,
-        content: text,
-        published: boolean default(false),
-        published_at: timestamp nullable,
-        timestamps,
-    }
-}
+use rf::facades::*;     // Auth, Cache, Mail, Storage, Event, DB, Route, ...
+use rf::web::*;         // HTTP types, middleware, CSRF
+use rf::data::*;        // ORM, Cache, Validation
+use rf::helpers::*;     // Hash, redirect, csrf_token
 ```
-
-**Supported column types:**
-- `primary` - Auto-incrementing primary key
-- `string` - VARCHAR(255)
-- `text` - TEXT
-- `integer` - INTEGER
-- `bigint` - BIGINT
-- `float` - FLOAT
-- `decimal` - DECIMAL
-- `boolean` - BOOLEAN
-- `timestamp` - TIMESTAMP
-- `date` - DATE
-- `json` - JSON
-
-**Column modifiers:**
-- `nullable` - Allow NULL values
-- `unique` - Add unique constraint
-- `default(value)` - Set default value
-- `timestamps` - Add created_at and updated_at
-
-### request! Macro
-
-Define form validation requests with automatic validation:
-
-```rust
-use rf::request;
-
-request! {
-    CreateUser {
-        email: email,
-        name: length(3, 50),
-        password: length(8),
-        age: optional,
-    }
-}
-
-request! {
-    UpdatePost {
-        title: length(5, 200),
-        body: length(10),
-        published: optional,
-        tags: optional,
-    }
-}
-
-request! {
-    RegisterUser {
-        // Combine multiple rules
-        password: length(8) + uppercase + number,
-        confirm_password: confirmed,
-        terms: accepted,
-    }
-}
-```
-
-**Available validation rules:**
-- `email` - Valid email address
-- `length(min)` or `length(min, max)` - String length
-- `optional` - Field is optional
-- `confirmed` - Must match `field_confirmation`
-- `accepted` - Must be truthy (for terms acceptance)
-- `uppercase` - Must contain uppercase letter
-- `number` - Must contain number
-- `url` - Valid URL
-- `ip` - Valid IP address
-- `alpha` - Only alphabetic characters
-- `alphanumeric` - Only alphanumeric characters
-
-### CRUD Macros
-
-Simplified database operations without `json!` or `.await`:
-
-```rust
-use rf::{create, update, find, delete};
-
-// Create - no json! needed
-let user = create!(User,
-    name = "John Doe",
-    email = "john@example.com",
-    password = password_hash
-);
-
-let post = create!(Post,
-    user_id = user_id,
-    title = "My First Post",
-    content = "Post content here",
-    published = true
-);
-
-// Find by ID
-let user = find!(User, 1);
-let post = find!(Post, post_id);
-
-// Update - no json! needed
-update!(User, user_id,
-    name = "Jane Doe",
-    email = "jane@example.com"
-);
-
-update!(Post, post_id,
-    title = "Updated Title",
-    published = true
-);
-
-// Delete
-delete!(User, user_id);
-delete!(Post, post_id);
-```
-
-**Benefits:**
-- No need to wrap values in `json!(...)`
-- No manual `.await` calls in the macro
-- Clean, Laravel-like syntax
-- Type-safe field assignments
-
-### send_mail! Macro
-
-Quick email sending with Laravel-style syntax:
-
-```rust
-use rf::send_mail;
-
-// Simple email
-send_mail!(
-    to = "user@example.com",
-    subject = "Welcome!",
-    body = "Welcome to our app!"
-);
-
-// With template
-send_mail!(
-    to = "user@example.com",
-    subject = "Order Confirmation",
-    template = "emails.order",
-    data = json!({ "order_id": 123, "total": 99.99 })
-);
-
-// With attachment and queue
-send_mail!(
-    to = "user@example.com",
-    subject = "Invoice",
-    template = "emails.invoice",
-    data = json!({ "invoice_id": 456 }),
-    attach = "invoices/456.pdf",
-    queue = true
-);
-
-// Multiple recipients
-send_mail!(
-    to = ["user1@example.com", "user2@example.com"],
-    cc = "manager@example.com",
-    bcc = "admin@example.com",
-    subject = "Team Update",
-    body = "Important announcement..."
-);
-```
-
-### dispatch! Macro
-
-Dispatch events with clean syntax:
-
-```rust
-use rf::dispatch;
-
-// Dispatch with named fields
-dispatch!(user.registered, user_id = 1, email = "john@example.com");
-
-// Dispatch event struct
-dispatch!(UserRegistered {
-    user_id: 1,
-    email: "john@example.com".into()
-});
-
-// Delayed dispatch (in seconds)
-dispatch!(order.shipped, order_id = 123, delay = 3600);
-
-// With explicit delay method
-dispatch!(delay: 3600, OrderShipped { order_id: 123 });
-```
-
-### job! Macro
-
-Define background jobs with retry logic:
-
-```rust
-use rf::job;
-
-job! {
-    SendWelcomeEmail(user_id: i64, email: String) {
-        send_mail!(
-            to = &self.email,
-            subject = "Welcome!",
-            template = "emails.welcome",
-            data = json!({ "user_id": self.user_id })
-        )
-    }
-    tries = 3,
-    backoff = [60, 300, 900],
-}
-
-job! {
-    ProcessVideo(video_id: i64, resolution: String) {
-        let video = find!(Video, self.video_id)?;
-        video.process(&self.resolution).await?;
-        Ok(())
-    }
-    tries = 5,
-    timeout = 3600,
-}
-
-job! {
-    GenerateReport(report_id: i64) {
-        let report = find!(Report, self.report_id)?;
-        let data = report.generate_data().await?;
-        Storage::put(&format!("reports/{}.pdf", self.report_id), data)?;
-        Ok(())
-    }
-}
-```
-
-**Job options:**
-- `tries` - Number of retry attempts (default: 1)
-- `backoff` - Retry backoff in seconds (default: exponential)
-- `timeout` - Job timeout in seconds (default: 60)
-- `queue` - Queue name (default: "default")
-
-### cache! Macro (Enhanced)
-
-Laravel-style caching with remember pattern:
-
-```rust
-use rf::cache;
-
-// Get from cache
-let value = cache!("key");
-
-// Cache for duration (in seconds)
-cache!(put: "key", value, 3600);
-
-// Cache forever
-cache!(forever: "config", settings);
-
-// Remove from cache
-cache!(forget: "key");
-
-// Remember pattern (cache with fallback)
-let users = cache!(remember: "users:all", 3600, || {
-    DB::table("users").get()
-});
-
-// Remember forever
-let settings = cache!(remember_forever: "app:settings", || {
-    load_settings_from_db()
-});
-
-// Pull (get and delete)
-let temp_value = cache!(pull: "temp_key");
-
-// Add (only if doesn't exist)
-cache!(add: "unique_key", value, 3600);
-
-// Increment/decrement
-cache!(increment: "counter");
-cache!(decrement: "counter");
-cache!(increment: "score", 5);
-```
-
-**Remember pattern benefits:**
-- Automatic cache-aside pattern
-- Executes closure only on cache miss
-- Stores result in cache automatically
-- Clean, Laravel-like syntax
 
 ---
 
-## ORM & Database
+## HTTP and routing
 
-RustForge includes a powerful Laravel-style DB facade and query builder.
+**[stable]** — crates: `rf-routing` (routing facade), `rf-web` (axum stack)
 
-### Features
-
-- **DB Facade**: Laravel-style `DB::table()` query builder
-- **Query Builder**: Fluent, chainable query methods
-- **Migrations**: Version control for your database schema
-- **Seeders**: Populate database with test data
-- **Multiple Databases**: PostgreSQL, MySQL, SQLite support
-- **Transactions**: `DB::transaction()` support
-- **Raw Queries**: `DB::select()`, `DB::insert()`, `DB::update()`, `DB::delete()`
-- **Pagination**: Built-in pagination support
-
-### Example
+Register routes on the global router using free functions:
 
 ```rust
-use rf::DB;
+use rf::prelude::*;
 
-// Query
-let users = DB::table("users")
-    .r#where("active", true)
-    .order_by("name", "asc")
-    .limit(10)
-    .get()?;
+get("/articles",        index);
+post("/articles",       store);
+put("/articles/{id}",   update);
+delete("/articles/{id}", destroy);
 
-// Find by ID
-let user = DB::table("users").find(1)?;
+// RESTful resource shorthand (generates all five CRUD routes).
+resource("/posts", PostController);
 
-// Create (returns the record)
-let user = DB::table("users").create(json!({
-    "name": "John",
-    "email": "john@example.com"
-}))?;
-
-// Update
-DB::table("users")
-    .r#where("id", 1)
-    .update(json!({"active": true}))?;
-
-// Delete
-DB::table("users")
-    .r#where("id", 1)
-    .delete()?;
-
-// Advanced queries
-let users = DB::table("users")
-    .r#where("active", true)
-    .where_op("age", ">=", 18)
-    .where_in("role", vec!["admin", "mod"])
-    .where_like("name", "John%")
-    .order_by_desc("created_at")
-    .paginate(15, 1)?;
-
-// Raw queries
-let users = DB::select("SELECT * FROM users WHERE active = ?", &[true.into()])?;
-
-// Transactions
-DB::begin_transaction()?;
-// ... operations
-DB::commit()?;
+// Build the axum Router and add the body-buffering middleware.
+let app = rf::global_router()
+    .build_router()
+    .layer(axum::middleware::from_fn(rf::web::capture_request));
 ```
 
-### Supported Databases
+`rf-web` provides:
+- CORS middleware (`cors_layer(CorsConfig)`)
+- Security-header middleware (`security_headers_layer(SecurityHeadersConfig)`)
+- Per-request session isolation (`session_scope` middleware)
+- CSRF validation — covers `Authorization` header, `x-www-form-urlencoded`, and `multipart/form-data` bodies
+- JSON 404 / 405 handlers
 
-| Database | Version | Status |
-|----------|---------|--------|
-| PostgreSQL | 12+ | ✅ Full Support |
-| MySQL | 8+ | ✅ Full Support |
-| SQLite | 3.35+ | ✅ Full Support |
+Named routes, signed URLs, and route groups are part of the `rf-routing` stable surface.
 
 ---
 
-## Authentication & Authorization
+## Request globals and response helpers
 
-Complete authentication system with multiple strategies.
+**[stable]** — crates: `rf-request`, `rf-response`
 
-### Features
-
-- **Multiple Auth Strategies**: JWT, Session, OAuth
-- **Password Hashing**: Bcrypt with configurable cost
-- **User Registration & Login**: Built-in endpoints
-- **Password Reset**: Email-based password recovery
-- **Email Verification**: Verify user emails
-- **Remember Me**: Persistent login sessions
-- **Two-Factor Auth**: TOTP-based 2FA
-- **API Tokens**: Personal access tokens
-- **Policies**: Resource-based authorization
-- **Middleware**: Route protection
-
-### Example
+Request globals (require `capture_request` middleware on the router):
 
 ```rust
-use rf::{Auth, Hash};
-
-// Register user
-let password_hash = Hash::make("password123")?;
-let user = User::create(email, name, password_hash)?;
-
-// Login with Laravel-style Auth facade
-Auth::login(user)?;
-
-// Or attempt login with credentials (like Laravel's Auth::attempt)
-let credentials = json!({
-    "email": "user@example.com",
-    "password": "secret"
-});
-if Auth::attempt(credentials)? {
-    println!("Login successful!");
-}
-
-// Check authentication
-if Auth::check() {
-    println!("User is authenticated");
-}
-
-// Get current user
-if let Some(user) = Auth::user::<User>() {
-    println!("Welcome, {}", user.name);
-}
-
-// Get user ID
-if let Some(id) = Auth::id() {
-    println!("User ID: {}", id);
-}
-
-// Logout
-Auth::logout();
-
-// Protect routes with middleware
-router.group(middleware::auth(), |router| {
-    router.get("/profile", get_profile);
-});
-
-// Check authorization
-if !user.can("edit-post", &post) {
-    return Err(Error::Forbidden);
-}
+let title: Option<String> = input("title");   // coerces JSON / form / query strings
+let exists: bool          = has("avatar");
+let upload: Option<UploadedFile> = file("photo");
+let all_fields            = all();             // HashMap<String, Value>
 ```
 
-### Supported Auth Methods
-
-- JWT (JSON Web Tokens)
-- Session-based authentication
-- OAuth 2.0 (Google, GitHub, Facebook)
-- API tokens
-- Basic HTTP authentication
-
----
-
-## HTTP & Routing
-
-Expressive routing system with middleware support.
-
-### Features
-
-- **RESTful Routing**: Resource-based routes
-- **Route Parameters**: Dynamic URL segments
-- **Route Groups**: Organize routes with common attributes
-- **Middleware**: Request/response pipeline
-- **CORS Support**: Cross-origin resource sharing
-- **Request Validation**: Built-in validation
-- **Response Formatting**: JSON, XML, HTML
-- **File Uploads**: Multipart form data handling
-- **Streaming**: Large file streaming
-- **WebSockets**: Real-time communication
-
-### Example
+Response helpers:
 
 ```rust
-use rf::{Route, Request, Response, middleware};
-
-// Laravel-style Route facade
-Route::get("/", home);
-Route::post("/users", create_user);
-Route::put("/users/:id", update_user);
-Route::delete("/users/:id", delete_user);
-
-// Route groups with middleware
-Route::middleware(&["auth"]).group(|| {
-    Route::prefix("/api/v1").group(|| {
-        Route::get("/posts", list_posts);
-        Route::post("/posts", create_post);
-        Route::get("/posts/:id", show_post);
-    });
-});
-
-// Resource routes (like Laravel)
-Route::resource("/users", UserController);
-
-// Named routes
-Route::get("/profile", profile).name("profile");
-
-// Route with multiple middleware
-Route::middleware(&["auth", "verified"]).group(|| {
-    Route::get("/dashboard", dashboard);
-});
-
-// Apply global middleware
-Route::use_middleware(middleware::cors());
-Route::use_middleware(middleware::rate_limit(60, 60));
+json(value)               // application/json — any Serialize type
+view("posts.index", data) // text/html — renders resources/views/posts/index.blade.html
+back()                    // redirect to Referer or /
+download(path)            // Content-Disposition: attachment
+Response::no_content()    // 204
 ```
 
-### Available Middleware
-
-- Authentication
-- CORS
-- Rate Limiting
-- Logging
-- CSRF Protection
-- Compression (gzip, brotli)
-- Timeout
-- Request ID
+**Honest caveats:** Request globals return `None` / `false` / empty map when called
+outside a `capture_request`-wrapped handler. `SessionFacade` requires `session_scope`;
+without it, sessions bleed between concurrent clients. See [docs/API_PHILOSOPHY.md](../../API_PHILOSOPHY.md).
 
 ---
 
 ## Validation
 
-Powerful validation framework with custom rules.
-
-### Features
-
-- **Built-in Rules**: 40+ validation rules
-- **Custom Rules**: Define your own validators
-- **Nested Validation**: Validate nested structures
-- **Array Validation**: Validate array elements
-- **Conditional Validation**: Rules based on conditions
-- **Custom Messages**: Localized error messages
-- **Automatic Validation**: Via derive macros
-
-### Example
+**[stable]** — crates: `rf-validation`, `rf-validation-derive`
 
 ```rust
-use rf::{Validate, ValidationRule};
-use serde::Deserialize;
-
-#[derive(Debug, Deserialize, Validate)]
-pub struct CreateUserRequest {
-    #[validate(email)]
-    pub email: String,
-
-    #[validate(length(min = 3, max = 50))]
-    pub name: String,
-
-    #[validate(length(min = 8), regex = "^(?=.*[A-Z])(?=.*[0-9]).*$")]
-    pub password: String,
-
-    #[validate(range(min = 18, max = 120))]
-    pub age: u8,
-
-    #[validate(url)]
-    pub website: Option<String>,
+// Inline DSL — short-circuits with 422 on failure.
+if validate! {
+    title: string.max(200),
+    body:  string,
+    email: email,
+    age:   integer.min(18),
+    photo: image.max(mb(5)).optional,
+}.is_err() {
+    return json(serde_json::json!({ "error": "validation failed" }))
+        .status(StatusCode::UNPROCESSABLE_ENTITY);
 }
 
-// In handler
-pub fn create_user(
-    Json(payload): Json<CreateUserRequest>
-) -> Result<Response, Error> {
-    payload.validate()?; // Auto validates
-    // ... create user
+// Per-field @ DSL on a model struct with ValidatedJson extractor.
+Model!(User {
+    validated,
+    username: String @ min(3) max(20) alphanumeric,
+    email:    String @ email message("Please enter a valid email address"),
+    password: String @ min(8),
+});
+
+async fn signup(ValidatedJson(body): ValidatedJson<CreateUser>) -> impl IntoResponse {
+    // Validation happened before this body ran; invalid bodies never reach here.
+    json(serde_json::json!({ "username": body.username }))
 }
 ```
 
-### Available Rules
+48+ built-in rule types including: `string`, `integer`, `float`, `boolean`, `email`,
+`url`, `uuid`, `date`, `min`, `max`, `between`, `required`, `nullable`, `confirmed`,
+`in`, `not_in`, `regex`, `alpha`, `alpha_num`, `image`, `mimes`, `max_file_size`,
+`kb(n)` / `mb(n)` file-size helpers.
 
-- `required`, `optional`
-- `email`, `url`, `ip`
-- `length(min, max)`, `range(min, max)`
-- `regex(pattern)`
-- `in(values)`, `not_in(values)`
-- `unique(table, column)`
-- `exists(table, column)`
-- `date`, `after(date)`, `before(date)`
-- `confirmed` (password confirmation)
-- `alpha`, `alpha_numeric`, `numeric`
-- Custom rules
+Sources: `examples/validated-signup/`, `examples/taskflow/`
 
 ---
 
-## Caching
+## ORM and database
 
-High-performance caching layer with multiple drivers.
+**[stable]** — crates: `rf-orm`, `rf-eloquent`
 
-### Features
+Database backend is selected by `DATABASE_URL`:
+- Absent or file path → **SQLite** (rusqlite, the default including in-memory)
+- `postgres://...` or `postgresql://...` → **Postgres** (sqlx PgPool)
 
-- **Multiple Drivers**: Redis, Memcached, File, In-Memory
-- **Cache Tags**: Group related cache items
-- **Cache Events**: Listen to cache operations
-- **Atomic Locks**: Prevent race conditions
-- **Remember**: Cache query results
-- **Cache Aside**: Automatic cache population
-- **TTL Support**: Time-to-live for cache items
-
-### Example
+Both paths are CI-tested. The primary key column must be named `id` on the Postgres path.
+`NUMERIC`/`DECIMAL` columns on Postgres must be cast to `TEXT` or `FLOAT8` in raw queries.
 
 ```rust
-use rf::{Cache, Duration};
+// Declare a model.
+Model!(Post {
+    title: String,
+    body:  String,
+    belongsTo author: Author,
+});
 
-// Simple caching with Laravel-style facade
-Cache::put("key", &"value", Duration::from_secs(3600))?;
-let value: Option<String> = Cache::get("key")?;
+// Macro-based CRUD.
+let post    = create!(Post, title = "Hello", body = "World").unwrap();
+let post    = find!(Post, 1).unwrap();       // returns Option
+let updated = update!(Post, 1, title = "Updated title").unwrap();
+let deleted = delete!(Post, 1).unwrap();     // returns rows affected
 
-// Check if key exists
-if Cache::has("key")? {
-    println!("Key exists");
-}
+// Fluent query builder.
+let rows = DB::table("posts")
+    .r#where("published", true)
+    .order_by("created_at", "desc")
+    .limit(10)
+    .get()
+    .await?;
 
-// Cache with closure (like Laravel's Cache::remember)
-let users = Cache::remember("users:all", Duration::from_secs(3600), || {
-    Ok(User::find().all(&db)?)
-})?;
+// Eager loading.
+let posts = Post::with(&["author"]).get().await?;
 
-// Store forever
-Cache::forever("config", &"value")?;
+// Pagination.
+let page = Post::paginate(15, 1).await?;
 
-// Remember forever
-let settings = Cache::remember_forever("settings", || {
-    Ok(load_settings()?)
-})?;
-
-// Pull: get and delete
-let value: Option<String> = Cache::pull("temp_key")?;
-
-// Add only if doesn't exist
-let added = Cache::add("unique_key", &"value", Duration::from_secs(60))?;
-
-// Increment/decrement
-Cache::increment("counter", 1)?;
-Cache::decrement("counter", 1)?;
-
-// Cache tags
-let tagged = Cache::tags(&["users", "posts"]);
-tagged.set("key", &"value", Duration::from_secs(3600))?;
-
-// Flush tagged cache
-Cache::tags(&["users"]).flush()?;
-
-// Remove single key
-Cache::forget("key")?;
-
-// Flush all cache
-Cache::flush()?;
+// Transactions (ACID-atomic on both SQLite and Postgres).
+DB::begin().await?;
+create!(Post, title = "First").unwrap();
+create!(Post, title = "Second").unwrap();
+DB::commit().await?;
 ```
 
-### Supported Cache Drivers
+Related stable features: `SoftDelete`, scopes, `migration!` DSL.
 
-| Driver | Best For | Persistent |
-|--------|----------|------------|
-| Redis | Production, distributed | ✅ Yes |
-| Memcached | Production, simple | ✅ Yes |
-| File | Development, small apps | ✅ Yes |
-| Memory | Testing, temporary | ❌ No |
+Sources: `examples/rest-crud-resource/`, `examples/taskflow/`, `examples/phase12-blog/`
 
 ---
 
-## Queue & Jobs
+## Authentication
 
-Background job processing with multiple queue drivers.
-
-### Features
-
-- **Multiple Drivers**: Redis, Database, In-Memory
-- **Job Retry**: Automatic retry with exponential backoff
-- **Job Priority**: High/normal/low priority queues
-- **Delayed Jobs**: Schedule jobs for future execution
-- **Job Chaining**: Execute jobs in sequence
-- **Job Batching**: Group related jobs
-- **Failed Job Handling**: Dedicated failed jobs table
-- **Queue Workers**: Multiple concurrent workers
-- **Job Monitoring**: Track job progress
-
-### Example
+**[stable]** — crates: `rf-auth`, `rf-sanctum`
 
 ```rust
-use rf::{Queue, Job};
-use serde::{Serialize, Deserialize};
+// Protect a route — require_auth validates the `Authorization: Bearer <jwt>` header.
+// It rejects with JSON 401 before any body extractor runs.
+Router::new()
+    .route("/api/me", get(me_handler))
+    .route_layer(axum::middleware::from_fn(require_auth))
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct SendEmailJob {
-    pub to: String,
-    pub subject: String,
-    pub body: String,
-}
-
-impl Job for SendEmailJob {
-    fn handle(&self) -> Result<(), Error> {
-        // Send email
-        Mail::to(&self.to)
-            .subject(&self.subject)
-            .body(&self.body)
-            .send()?;
-        Ok(())
+// Inside a protected handler.
+async fn me_handler() -> impl IntoResponse {
+    if let Some(user_id) = Auth::user_id() {
+        json(serde_json::json!({ "id": user_id }))
+    } else {
+        json(serde_json::json!({ "error": "unauthenticated" }))
     }
 }
 
-// Dispatch job
-Queue::push(SendEmailJob {
-    to: "user@example.com".to_string(),
-    subject: "Welcome!".to_string(),
-    body: "Welcome to RustForge!".to_string(),
-})?;
+// Issue a JWT.
+let manager = JwtManager::from_env()?;
+let token   = manager.create_token(user_id, claims)?;
 
-// Delayed job
-Queue::later(60, SendEmailJob { /* ... */ })?;
-
-// Job chain
-Queue::chain(vec![
-    Box::new(ProcessOrder { /* ... */ }),
-    Box::new(SendConfirmation { /* ... */ }),
-    Box::new(UpdateInventory { /* ... */ }),
-])?;
+// Sanctum personal-access tokens (DB-free, SHA-256 hashed).
+let repo  = TokenRepository::new(&conn);
+let tok   = repo.create("User", 42, "mobile-app", vec!["posts:read".into()], None).await?;
+let found = repo.find_by_token(&PersonalAccessToken::hash_token(&tok.access_token)).await?;
+assert!(found.unwrap().can("posts:read"));
 ```
 
-### Running Workers
+`Auth::user()`, `Auth::check()`, `Auth::login(user)`, `Auth::logout()` — available inside
+a `require_auth` or `with_auth_scope` scope.
 
-```bash
-# Start queue worker
-forge queue:work
-
-# Specific queue
-forge queue:work --queue=emails
-
-# Multiple workers
-forge queue:work --workers=4
-```
+Sources: `examples/auth-demo/`, `examples/auth-paginated-search/`, sandbox probe `require_auth_guard`
 
 ---
 
-## Events & Listeners
+## Cache
 
-Event-driven architecture with synchronous and asynchronous listeners.
-
-### Features
-
-- **Event Dispatching**: Dispatch custom events
-- **Event Listeners**: Subscribe to events
-- **Event Discovery**: Automatic listener registration
-- **Async Listeners**: Non-blocking event handling
-- **Event Broadcasting**: Broadcast to WebSocket clients
-- **Event Replay**: Replay events for debugging
-
-### Example
+**[stable]** — crate: `rf-cache`
 
 ```rust
-use rf::Event;
-use serde::{Serialize, Deserialize};
+use rf::prelude::*;
 
-// Define event
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct UserRegistered {
-    pub user_id: i32,
-    pub email: String,
+// Memory driver (zero-config default).
+Cache::put("key", "value", Duration::from_secs(3600));
+let val: Option<String> = Cache::get("key");
+Cache::forget("key");
+
+// Cache-or-compute.
+let posts = Cache::remember("posts:all", Duration::from_secs(300), || async {
+    Post::all().await
+}).await?;
+
+// Redis driver — requires `redis` feature and a live Redis instance.
+// Configure at startup; the facade API is identical.
+```
+
+Drivers: `MemoryCache` (default, zero-config), `RedisCache` (optional; requires `redis` feature).
+
+Sources: `examples/facades-demo/`, sandbox probe `cache`
+
+---
+
+## Queue and background jobs
+
+**[stable]** — crates: `rf-queue` (in-process), `rf-jobs` (Redis-backed workers)
+
+```rust
+use rf_queue::{Job, Jobs, MemoryQueue, Queue, QueueError, Worker};
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct SendWelcome { email: String }
+
+#[async_trait::async_trait]
+impl Job for SendWelcome {
+    async fn handle(&self) -> Result<(), QueueError> {
+        // send email ...
+        Ok(())
+    }
+    fn job_type(&self) -> &'static str { "send_welcome" }
 }
 
-// Register listeners (typically in bootstrap)
-Event::listen("user.registered", |event: UserRegistered| {
-    // Send welcome email
-    Mail::to(&event.email)
-        .subject("Welcome!")
-        .send()?;
-    Ok(())
-});
+// Zero-config in-process queue (no Redis).
+let queue = std::sync::Arc::new(MemoryQueue::new());
+Jobs::set_queue(std::sync::Arc::clone(&queue));
+Jobs::dispatch(SendWelcome { email: "user@example.com".into() })?;
 
-Event::listen("user.registered", |event: UserRegistered| {
-    // Log the registration
-    Log::info(&format!("New user registered: {}", event.email));
-    Ok(())
-});
+// Drain the queue in-process.
+let worker = Worker::new(queue).register::<SendWelcome>();
+while worker.work_once().await? {}
+```
 
-// Dispatch event (like Laravel's Event::dispatch)
-Event::dispatch("user.registered", UserRegistered {
-    user_id: 1,
-    email: "user@example.com".to_string(),
-})?;
+`rf-jobs` adds a Redis-backed `WorkerPool` for production deployments
+(requires a live Redis instance; see `examples/jobs-demo/`).
 
-// Check if event has listeners
-if Event::has_listeners("user.registered") {
-    println!("Event has listeners");
+`MemoryQueue` features: priority FIFO, configurable retry, dead-letter queue (`Worker::failed()`),
+panic-isolated worker tasks.
+
+Sources: `examples/jobs-offline/`, `examples/jobs-demo/`
+
+---
+
+## Mail
+
+**[stable]** — crate: `rf-mail`
+
+```rust
+use rf::prelude::*;
+use rf_mail::{Mailable, MailBuilder};
+
+struct WelcomeEmail;
+impl Mailable for WelcomeEmail {
+    fn build(&self) -> MailBuilder {
+        MailBuilder::new()
+            .subject("Welcome!")
+            .text("Welcome to RustForge!")
+    }
 }
 
-// Dispatch multiple events
-Event::dispatch_many(vec![
-    ("user.created", json!({"id": 1})),
-    ("notification.send", json!({"type": "welcome"})),
-])?;
+// Facade (synchronous, writes a .eml via FileMailer by default).
+Mail::to("alice@example.com").send(WelcomeEmail)?;
 ```
+
+Transports: `SmtpMailer` (real lettre SMTP), `FileMailer` (writes RFC 5322 `.eml` files — default when
+no SMTP is configured). Template-based mail via `TemplateEngine` (Handlebars).
+
+For testing: `fake()` guard + `get_fake()` recorder intercepts sends without touching the network.
+
+Sources: `examples/mail-demo/`, sandbox probe `mail`
 
 ---
 
-## Mail System
+## File storage
 
-Email sending with multiple drivers and templates.
-
-### Features
-
-- **Multiple Drivers**: SMTP, Mailgun, SendGrid, SES
-- **Email Templates**: HTML and text templates
-- **Attachments**: Send files with emails
-- **Queue Support**: Queue emails for async sending
-- **Markdown Emails**: Write emails in Markdown
-- **Testing**: Email testing utilities
-
-### Example
+**[stable]** — crate: `rf-storage`
 
 ```rust
-use rf::Mail;
+use rf::prelude::*;
 
-// Simple email with Laravel-style facade
-Mail::to("user@example.com")
-    .subject("Welcome!")
-    .body("Welcome to RustForge!")
-    .send()?;
-
-// With CC and BCC
-Mail::to("user@example.com")
-    .cc("manager@example.com")
-    .bcc("admin@example.com")
-    .subject("Weekly Report")
-    .body("...")
-    .send()?;
-
-// With template
-Mail::to("user@example.com")
-    .subject("Order Confirmation")
-    .view("emails.order_confirmation", json!({
-        "order_number": "12345",
-        "total": 99.99
-    }))
-    .send()?;
-
-// With attachment
-Mail::to("user@example.com")
-    .subject("Invoice")
-    .attach("/path/to/invoice.pdf")
-    .send()?;
-
-// Queue email for async sending
-Mail::to("user@example.com")
-    .subject("Newsletter")
-    .body("...")
-    .queue()?;
-
-// Send to multiple recipients
-Mail::to(&["user1@example.com", "user2@example.com"])
-    .subject("Announcement")
-    .body("...")
-    .send()?;
-```
-
-### Supported Mail Drivers
-
-- SMTP
-- Mailgun
-- SendGrid
-- Amazon SES
-- Postmark
-- Log (for testing)
-
----
-
-## File Storage
-
-Unified file storage interface for local and cloud storage.
-
-### Features
-
-- **Multiple Drivers**: Local, S3, FTP
-- **Streaming**: Stream large files
-- **Visibility**: Public/private file access
-- **Temporary URLs**: Signed URLs for private files
-- **File Operations**: Copy, move, delete, exists
-- **Directory Operations**: List, create, delete directories
-
-### Example
-
-```rust
-use rf::Storage;
-
-// Store file with Laravel-style facade
-Storage::put("uploads/photo.jpg", file_contents)?;
-
-// Get file
-let contents = Storage::get("uploads/photo.jpg")?;
-
-// Delete file
+// Facade (synchronous, MemoryStorage default in tests / no-config).
+Storage::put("uploads/photo.jpg", bytes)?;
+let data = Storage::get("uploads/photo.jpg")?;
 Storage::delete("uploads/photo.jpg")?;
 
-// Check if file exists
-if Storage::exists("uploads/photo.jpg")? {
-    println!("File exists");
+// Explicit async LocalStorage (path-traversal-safe).
+let store = LocalStorage::new(&root, "http://localhost:3000").await?;
+store.put("uploads/report.pdf", bytes).await?;
+```
+
+Drivers: `MemoryStorage` (default, zero-config), `LocalStorage` (real filesystem, path-traversal-safe,
+413 on oversize upload), `S3Storage` (AWS S3 / S3-compatible; requires `s3` feature).
+
+Sources: `examples/reference-app/`, sandbox probe `storage`
+
+---
+
+## Events
+
+**[stable]** — crate: `rf-events`
+
+```rust
+use rf::prelude::*;
+
+// Register a listener.
+Event::listen("user.registered", |data: serde_json::Value| {
+    println!("User registered: {}", data["email"]);
+});
+
+// Dispatch an event.
+Event::dispatch("user.registered", serde_json::json!({ "email": "alice@example.com" }));
+```
+
+`EventDispatcher` is type-keyed; listener panics are isolated (one failing listener does not
+abort subsequent listeners). `EventManager` is the sync global bus backing the `Event` facade.
+
+---
+
+## WebSocket broadcast
+
+**[stable]** — crate: `rf-broadcast`
+
+```rust
+use rf_broadcast::{websocket_router, Broadcaster, Channel, MemoryBroadcaster, SimpleEvent};
+
+let broadcaster = std::sync::Arc::new(MemoryBroadcaster::new());
+let app = axum::Router::new().merge(websocket_router(std::sync::Arc::clone(&broadcaster)));
+
+// Broadcast from any code path.
+let room  = Channel::public("room-1");
+let event = SimpleEvent::new(
+    "message.posted",
+    serde_json::json!({ "text": "hello" }),
+    vec![room.clone()],
+);
+broadcaster.broadcast(&room, &event).await?;
+```
+
+Client subscribes with `{"type":"subscribe","channel":"room-1"}`.
+Server acks with `{"type":"subscribed"}` and delivers `{"type":"event","channel":"room-1",...}` frames.
+Lagged clients skip missed events and continue (no disconnect).
+
+Source: `examples/realtime-chat/`
+
+---
+
+## Rate limiting and security middleware
+
+**[stable]** — crates: `rf-ratelimit`, `rf-web`
+
+```rust
+use rf_ratelimit::{MemoryRateLimiter, RateLimitConfig, RateLimiter};
+
+let limiter = MemoryRateLimiter::new(RateLimitConfig::per_minute(60));
+let result  = limiter.check("user:42").await?;
+if !result.allowed {
+    // return 429
 }
-
-// Use specific disk
-Storage::disk("s3").put("uploads/photo.jpg", file_contents)?;
-let contents = Storage::disk("s3").get("uploads/photo.jpg")?;
-
-// Generate temporary URL (1 hour)
-let url = Storage::disk("s3")
-    .temporary_url("uploads/photo.jpg", 3600)?;
-
-// List files in directory
-let files = Storage::files("uploads/")?;
-let all_files = Storage::all_files("uploads/")?; // recursive
-
-// List directories
-let dirs = Storage::directories("uploads/")?;
-
-// Copy and move
-Storage::copy("old/path.jpg", "new/path.jpg")?;
-Storage::move_file("old/path.jpg", "new/path.jpg")?;
-
-// Get file info
-let size = Storage::size("uploads/photo.jpg")?;
-let modified = Storage::last_modified("uploads/photo.jpg")?;
+// Non-destructive peek (does not consume a slot).
+let info = limiter.info("user:42").await?;
 ```
 
-### Supported Storage Drivers
+Security-header middleware:
+```rust
+use rf_web::{security_headers_layer, SecurityHeadersConfig};
 
-- Local filesystem
-- Amazon S3
-- DigitalOcean Spaces
-- Wasabi
-- Any S3-compatible storage
+let app = Router::new()
+    .layer(security_headers_layer(SecurityHeadersConfig::default()));
+// Adds: X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy: no-referrer.
+// Optional: HSTS, Content-Security-Policy.
+```
+
+Sources: sandbox probes `rate_limiting`, `security_headers`
 
 ---
 
-## Broadcasting
+## Internationalization
 
-Real-time event broadcasting via WebSockets.
-
-### Features
-
-- **WebSocket Support**: Pusher, Socket.io compatible
-- **Private Channels**: Authenticated channels
-- **Presence Channels**: Track online users
-- **Client Events**: Client-to-client messaging
-- **Broadcasting Events**: Broadcast events to channels
-
-### Example
+**[stable]** — crate: `rf-i18n`
 
 ```rust
-use rf::{Broadcast, Channel};
+use rf_i18n::{AcceptLanguage, I18n, TranslationCatalog};
 
-// Broadcast to channel
-Broadcast::channel("chat.1")
-    .send(json!({
-        "message": "Hello, World!",
-        "user": "John"
-    }))?;
+let i18n = std::sync::Arc::new(
+    I18n::new("en").fallback("en")
+        .add_catalog(TranslationCatalog::new("en").add("greeting", serde_json::json!("Welcome!")))
+        .add_catalog(TranslationCatalog::new("de").add("greeting", serde_json::json!("Willkommen!"))),
+);
 
-// Private channel
-Broadcast::private("user.1")
-    .send(json!({
-        "notification": "New message"
-    }))?;
+async fn greet(AcceptLanguage(locale): AcceptLanguage, Extension(i18n): Extension<Arc<I18n>>) -> ... {
+    let msg = i18n.for_locale(&locale).t("greeting", None)?;
+    // ...
+}
+```
 
-// Presence channel
-Broadcast::presence("chat.1")
-    .join(user_id)?;
+Locale resolution order: `?locale=` query param > `Accept-Language` header primary tag > fallback.
+CLDR plural rules (Slavic, Arabic, etc.) via `t_plural(key, count)`.
+
+Source: `examples/i18n-localized-api/`
+
+---
+
+## Health and observability
+
+**[stable]** — crates: `rf-health`, `rf-logging`, `rf-metrics`
+
+```rust
+use rf_health::{HealthChecker, HealthCheck, CheckResult};
+use rf_health::checks::{DiskCheck, MemoryCheck};
+
+let checker = HealthChecker::new()
+    .add_check(MemoryCheck::new(0.8, 0.95))  // warn 80%, crit 95%
+    .add_check(DiskCheck::new("/", 0.8, 0.95));
+
+let result = checker.check_all().await;
+// result.status: Healthy | Degraded | Unhealthy
+// result.http_status(): 200 for Healthy/Degraded, 503 for Unhealthy
+```
+
+Prometheus metrics:
+```rust
+use rf::services::metrics::{HTTP_REQUEST_COUNT, HTTP_REQUEST_DURATION, Counter};
+
+HTTP_REQUEST_COUNT.with_label_values(&["GET", "/posts", "200"]).inc();
+let orders = Counter::new("orders_total", "Total orders")?;
+orders.inc();
+```
+
+`rf-logging` provides structured `tracing` spans with per-request trace and span IDs.
+
+Source: sandbox probes `health_checks`, `metrics_prometheus`
+
+---
+
+## Notifications
+
+**[stable]** — crate: `rf-notifications`
+
+Multi-channel delivery (Mail + Database + custom channels) with aggregated failure reporting
+(no abort on first failure). Includes `mark_as_read` / `get_unread_notifications`.
+
+Source: sandbox probe `notifications`
+
+---
+
+## Error handling
+
+**[stable]** — crate: `rf-core`
+
+```rust
+// Use AppResult<T> as handler return type for ?-ergonomics.
+async fn show_post(axum::extract::Path(id): axum::extract::Path<i64>) -> AppResult<impl IntoResponse> {
+    let post = find!(Post, id).or_404()?;   // Option -> 404 on None
+    Ok(json(post))
+}
+```
+
+`AppError` implements `IntoResponse` and renders RFC 7807 JSON.
+`OrNotFound` trait adds `.or_404()` to `Option<T>` and `Result<Option<T>, E>`.
+
+---
+
+## Configuration
+
+**[stable]** — crate: `rf-config`
+
+```rust
+use rf::prelude::*;
+
+let name = Config::get("app.name");
+Config::set("app.debug", "true");
+
+// Typed config from config/*.toml + env vars.
+let cfg = AppConfig::from_env()?;
+```
+
+dotenvy-backed `.env` loading. `Config` and `AppConfig::from_env` are part of the prelude.
+
+---
+
+## Helpers and collections
+
+**[stable]** — crates: `rf-global-helpers`, `rf-collections`
+
+```rust
+use rf::prelude::*;
+
+// Password hashing (bcrypt/argon2).
+let hash    = Hash::make("secret");
+let matches = Hash::check("secret", &hash);
+
+// CSRF.
+let token = csrf_token();
+let html  = csrf_field();   // <input type="hidden" name="_token" value="...">
+
+// Redirects.
+let r = redirect("/dashboard");
+let r = back();
+
+// Laravel-style collections.
+let coll = collect(vec![1, 2, 3, 4, 5]);
+let evens = coll.filter(|n| n % 2 == 0);
+let page  = coll.paginate(2, 1);  // per_page=2, page=1
 ```
 
 ---
 
-## Rate Limiting
+## CLI (forge)
 
-Protect your API from abuse with rate limiting.
+**[stable]** — crate: `forge-cli`
 
-### Features
+```bash
+# Scaffolding.
+forge new my-app
+forge make model Post
+forge make model Comment --migration
+forge make controller PostController
+forge make migration create_posts_table
 
-- **Multiple Strategies**: Fixed window, sliding window
-- **Multiple Stores**: Redis, in-memory
-- **Per-User Limits**: Different limits per user
-- **Custom Keys**: Rate limit by IP, user, API key
-- **Headers**: X-RateLimit headers in responses
+# Database.
+forge migrate
+forge migrate --rollback
 
-### Example
+# Dev server.
+forge serve
+forge serve --port 3001
 
-```rust
-use rf::middleware;
-
-// Global rate limit (60 requests per minute)
-router.use_middleware(middleware::rate_limit(60, 60));
-
-// Per-route rate limit
-router.get("/api/data", middleware::rate_limit(10, 60).apply(handler));
-
-// Custom rate limiter
-let limiter = RateLimiter::for_user()
-    .max_attempts(100)
-    .decay_minutes(1)
-    .by(|req| req.user_id());
-
-router.use_middleware(limiter);
+# Deploy artifacts (Dockerfile + docker-compose.yml + optional K8s manifests).
+forge deploy generate my-app --port 3001 --with-postgres 15
+forge deploy generate my-app --port 3001 --kubernetes --image my-app:v1.0.0
 ```
+
+Generated model code produces `Model!(Post { name: String })` with the table name `posts`
+(pluralised from the struct name). Generated code compiles warning-clean and is verified in CI.
+
+`foundry-cli` (the legacy command name) is retained for backward compatibility but `forge` is
+the canonical CLI.
 
 ---
 
-## Internationalization (i18n)
+## Templates and views
 
-Multi-language support with translation files.
+**[beta]** — crates: `rf-blade`, `rf-views`, `rf-view`
 
-### Features
-
-- **Translation Files**: JSON-based translations
-- **Pluralization**: Language-specific pluralization
-- **Parameter Replacement**: Dynamic values in translations
-- **Locale Detection**: Auto-detect user locale
-- **Fallback Locales**: Fallback to default language
-
-### Example
-
-```rust
-use rf::Trans;
-
-// Simple translation
-let message = Trans::get("welcome.message")?;
-
-// With parameters
-let message = Trans::get("welcome.user", json!({
-    "name": "John"
-}))?;
-
-// Pluralization
-let message = Trans::choice("messages.count", 5)?;
-
-// Change locale
-Trans::set_locale("de")?;
-```
+Tera-based template rendering with Blade-like directives (`@if`, `@foreach`, `@auth`, `@csrf`).
+`view("template", data)` from the stable `rf-response` crate renders templates in
+`resources/views/`. The template engine crates themselves are beta.
 
 ---
 
 ## GraphQL
 
-GraphQL API support with schema generation.
+**[beta]** — crate: `rf-graphql`
 
-### Features
-
-- **Schema Generation**: Generate GraphQL schema from Rust types
-- **Queries & Mutations**: Full GraphQL support
-- **Subscriptions**: Real-time updates via WebSocket
-- **DataLoader**: Batch and cache database queries
-- **Playground**: Built-in GraphQL playground
-
-### Example
-
-```rust
-use rf::{Schema, Object, Context};
-
-#[Object]
-impl Query {
-    async fn users(&self, ctx: &Context<'_>) -> Result<Vec<User>> {
-        let db = ctx.data::<Database>()?;
-        Ok(User::find().all(db)?)
-    }
-
-    async fn user(&self, ctx: &Context<'_>, id: i32) -> Result<Option<User>> {
-        let db = ctx.data::<Database>()?;
-        Ok(User::find_by_id(id).one(db)?)
-    }
-}
-
-#[Object]
-impl Mutation {
-    async fn create_user(
-        &self,
-        ctx: &Context<'_>,
-        name: String,
-        email: String,
-    ) -> Result<User> {
-        let db = ctx.data::<Database>()?;
-        let user = User::create(name, email).insert(db)?;
-        Ok(user)
-    }
-}
-```
+async-graphql 7.0 integration; per-request auth context injected. API may shift in minor versions.
+Not load-tested against large schemas.
 
 ---
 
-## Health Checks
+## OAuth and social login
 
-Monitor application health and dependencies.
+**[beta]** — crates: `rf-socialite` (preferred for social login), `rf-passport` (OAuth2 server)
 
-### Features
+- `rf-socialite` — GitHub, Google, Facebook, Twitter OAuth2 client flows.
+- `rf-passport` — Laravel Passport-style complete OAuth2 authorization server (PKCE, client credentials,
+  personal access tokens, scope management). Requires a live DB.
+- `rf-oauth` — lighter OAuth2 client (overlaps `rf-socialite`; `rf-socialite` is preferred).
 
-- **Custom Checks**: Define custom health checks
-- **Database Check**: Verify database connectivity
-- **Cache Check**: Verify cache connectivity
-- **Disk Space**: Monitor disk usage
-- **Response Format**: JSON health status
-
-### Example
-
-```rust
-use rf::{HealthCheck, Check};
-
-let health = HealthCheck::new()
-    .register(Check::database())
-    .register(Check::cache())
-    .register(Check::custom("api", || {
-        // Custom health check logic
-        Ok(())
-    }));
-
-// GET /health
-router.get("/health", health.handler());
-```
+Do not start new code in `rf-oauth-server` or `rf-oauth2-server` — these are deprecated beta crates
+to be removed in a future cleanup.
 
 ---
 
-## Audit Logging
+## AI and vector search
 
-Track user actions and system events.
+**[beta]** — crates: `rf-ai`, `rf-vector`
 
-### Features
+`rf-ai` provides provider-agnostic `ChatProvider` / `EmbeddingProvider` traits with an Anthropic
+Messages API provider (`AnthropicProvider`) and a deterministic `MockChatProvider` for offline tests.
 
-- **Automatic Tracking**: Track model changes
-- **Custom Events**: Log custom events
-- **User Tracking**: Associate events with users
-- **Metadata**: Store additional context
-- **Query Logs**: Search audit logs
+`rf-vector` provides dense embedding vectors (`Vector`), similarity metrics (`Cosine`, `Euclidean`,
+`DotProduct`), an `InMemoryVectorStore` for k-nearest-neighbour search, and `pgvector` SQL helpers.
 
-### Example
-
-```rust
-use rf::{Audit, AuditLog};
-
-// Automatic tracking (via trait)
-#[derive(Model, Auditable)]
-pub struct Post {
-    // Model fields
-}
-
-// Custom audit log
-AuditLog::create()
-    .user(user_id)
-    .event("payment.processed")
-    .metadata(json!({
-        "amount": 99.99,
-        "currency": "USD"
-    }))
-    .save()?;
-
-// Query logs
-let logs = AuditLog::for_user(user_id)
-    .event_type("payment.processed")
-    .get()?;
-```
+Beta tier: API may shift in minor versions; not load-tested.
 
 ---
 
-## Tinker REPL
+## Testing utilities
 
-Interactive shell for exploring your application and database.
+**[beta]** — crate: `rf-testing`
 
-### Features
-
-- **Interactive REPL**: Full readline support with history
-- **Database Queries**: Execute SQL and DB facade calls
-- **Syntax Highlighting**: Colored SQL and facade syntax
-- **Tab Completion**: Auto-complete commands and keywords
-- **Meta Commands**: Built-in commands for database exploration
-- **Query Builder**: Parse Laravel-style `DB::table()` syntax
-
-### Example
-
-```bash
-# Start Tinker
-forge tinker --database=sqlite://app.db
-```
-
-```
-╔═══════════════════════════════════════════╗
-║     RustForge Tinker - Interactive REPL   ║
-╚═══════════════════════════════════════════╝
-
-Tinker> .tables
-
-Tables:
-  - users
-  - posts
-  - comments
-
-Tinker> DB::table("users").where("active", true).limit(5).get()
-
-  5 row(s) returned.
-
-Tinker> SELECT * FROM users WHERE id = 1
-
-  1 row(s) returned.
-
-Tinker> .schema users
-
-Schema for users
-
-  Column               Type            Nullable   Default
-  ------------------------------------------------------------
-  id                   integer         NO         -
-  name                 text            NO         -
-  email                text            NO         -
-
-Tinker> .exit
-Goodbye!
-```
-
-### Available Commands
-
-| Command | Description |
-|---------|-------------|
-| `.help` | Show available commands |
-| `.tables` | List all database tables |
-| `.schema <table>` | Show table structure |
-| `.databases` | List databases |
-| `.clear` | Clear screen |
-| `.exit` | Exit Tinker |
-
-**[Full Tinker Documentation](Tinker)**
+`HttpTester` wraps an axum `Router` for HTTP-level integration tests. `TestDatabase` spins up a
+test database. Real but minimal coverage; API may evolve.
 
 ---
 
-## CLI Commands
+## Task scheduling
 
-50+ built-in CLI commands for development.
+**[beta]** — crates: `rf-scheduling`, `rf-scheduler`
 
-### Features
-
-- **Code Generation**: Generate models, controllers, migrations
-- **Database Operations**: Migrate, seed, rollback
-- **Cache Operations**: Clear, flush cache
-- **Queue Operations**: Run workers, retry failed jobs
-- **Development Server**: Built-in development server
-
-### Available Commands
-
-```bash
-# Code Generation
-forge make:model User --migration
-forge make:controller UserController
-forge make:migration create_users_table
-forge make:seeder UserSeeder
-forge make:factory UserFactory
-forge make:request StoreUserRequest
-forge make:policy UserPolicy
-forge make:job SendEmailJob
-forge make:event UserRegistered
-forge make:listener SendWelcomeEmail
-forge make:mail WelcomeEmail
-forge make:notification OrderShipped
-forge make:middleware CheckRole
-
-# Database
-forge migrate                    # Run migrations
-forge migrate:rollback          # Rollback last migration
-forge migrate:reset             # Reset all migrations
-forge migrate:refresh           # Reset and re-run all migrations
-forge migrate:fresh             # Drop all tables and re-migrate
-forge migrate:status            # Show migration status
-forge db:seed                   # Seed database
-forge db:wipe                   # Drop all tables
-
-# Cache
-forge cache:clear               # Clear application cache
-forge cache:forget <key>        # Remove specific cache entry
-forge config:cache              # Cache configuration
-forge config:clear              # Clear config cache
-forge route:cache               # Cache routes
-forge route:clear               # Clear route cache
-
-# Queue
-forge queue:work                # Start queue worker
-forge queue:retry <id>          # Retry failed job
-forge queue:flush               # Delete all failed jobs
-forge queue:restart             # Restart queue workers
-
-# Development
-forge serve                     # Start development server
-forge tinker                    # Interactive REPL
-forge route:list                # List all routes
-forge schedule:run              # Run scheduled tasks
-forge schedule:list             # List scheduled tasks
-
-# Testing
-forge test                      # Run tests
-forge test --coverage           # Run tests with coverage
-```
+Cron-expression scheduler with fluent builder. Two crates exist with overlapping scope and are
+planned to be unified. API may shift.
 
 ---
 
-## Service Container
+## Browser testing
 
-Dependency injection container for managing services.
+**[beta]** — crate: `rf-dusk`
 
-### Features
-
-- **Auto-wiring**: Automatic dependency resolution
-- **Singletons**: Singleton service registration
-- **Interfaces**: Bind interfaces to implementations
-- **Contextual Binding**: Different bindings per context
-- **Service Providers**: Organize service registration
-
-### Example
-
-```rust
-use rf::Container;
-
-// Register service
-let container = Container::new();
-container.singleton(|| Database::connect());
-container.bind(|| EmailService::new());
-
-// Resolve service
-let db: Arc<Database> = container.resolve()?;
-
-// Bind interface to implementation
-container.bind_interface::<dyn Cache, RedisCache>();
-
-// Service provider
-pub struct AppServiceProvider;
-
-impl ServiceProvider for AppServiceProvider {
-    fn register(&self, container: &Container) {
-        container.singleton(|| Database::connect());
-        container.bind(|| Cache::redis());
-    }
-
-    fn boot(&self) {
-        // Bootstrap services
-    }
-}
-```
+WebDriver-based browser testing via `fantoccini`. Inspired by Laravel Dusk.
+Chrome, Firefox, Safari supported. API may evolve.
 
 ---
 
-## Testing
+## Service container
 
-Comprehensive testing utilities.
+**[beta]** — crates: `rf-service-container`, `rf-container`
 
-### Features
-
-- **Unit Tests**: Test individual components
-- **Integration Tests**: Test feature workflows
-- **HTTP Tests**: Test API endpoints
-- **Database Tests**: Test with test database
-- **Mocking**: Mock dependencies
-- **Factories**: Generate test data
-- **Assertions**: Rich assertion library
-
-### Example
-
-```rust
-use rf::{TestCase, DatabaseTestCase};
-
-#[tokio::test]
-async fn test_user_registration() {
-    let mut test = TestCase::new();
-
-    let response = test.post("/auth/register", json!({
-        "email": "test@example.com",
-        "name": "Test User",
-        "password": "password123"
-    }));
-
-    response.assert_status(201);
-    response.assert_json_contains(json!({
-        "user": {
-            "email": "test@example.com"
-        }
-    }));
-
-    // Verify in database
-    let user = User::find()
-        .filter(User::Column::Email.eq("test@example.com"))
-        .one(&test.db())?
-        .unwrap();
-
-    assert_eq!(user.name, "Test User");
-}
-```
+DI container with singleton, scoped, and transient registrations. Two crates with overlapping scope;
+prefer `rf-service-container` for new code. API may evolve.
 
 ---
 
-## Next Steps
+## Experimental crates
 
-- **[API Documentation](API-Documentation)** - Detailed API reference
-- **[Examples](Examples)** - Code examples for each feature
-- **[Quick Start](Quick-Start)** - Build your first app
-- **[Migration Guide](Migration-Guide)** - Migrate from other frameworks
+The following 8 crates are **excluded from `default-members`** and from the 1.0 supported surface.
+They are compiled by `cargo check --workspace` to prevent bitrot, but carry **no SemVer guarantee**
+and may be removed or renamed without a major-version bump.
+
+| Crate | State |
+|-------|-------|
+| `rf-nova` | Nova admin panel — multi-resource type-erased dispatch unfinished |
+| `rf-nova-macros` | `#[derive(Resource)]` generates broken stubs |
+| `rf-swagger` | OpenAPI/utoipa — route-annotation-only, no auto-scan |
+| `rf-telescope` | Debugging dashboard — stub implementation |
+| `rf-cms` | CMS — media processing/versioning unfinished |
+| `rf-breeze` | Auth scaffolding — depends on `rf-blade`; not integration-tested |
+| `rf-vite` | Vite asset pipeline — dev-tool only; not verified against axum 0.8 |
+| `rf-livereload` | Live reload/HMR — WebSocket watcher not integration-tested |
+
+Do not depend on these crates in production code.
 
 ---
 
-*Have a feature request? Open an issue on [GitHub](https://github.com/Chregu12/RustForge/issues).*
+## Full crate roster
+
+See [docs/TIERS.md](../../TIERS.md) for the complete list of all 127 crates
+(34 stable / 76 beta / 8 experimental / 9 stub) with per-crate justifications.
